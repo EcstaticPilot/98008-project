@@ -209,7 +209,7 @@ pub(crate) fn aim_and_fire_homing_missiles(
     >,
     mut turrets: Query<
         (&mut Transform, &TurretHardpoint, &mut HomingMissileWeapon),
-        Without<Player>,
+        (Without<Player>, Without<EnemyShip>),
     >,
     enemies: Query<(Entity, &Transform), With<EnemyShip>>,
     projectile_assets: Res<ProjectileAssets>,
