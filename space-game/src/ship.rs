@@ -6,8 +6,8 @@ use crate::components::{Player, PlayerDefeated, Thrust, Velocity};
 
 const CAMERA_FOLLOW_RATE: f32 = 6.0;
 /// Scale applied to the default 2D camera projection.
-pub(crate) const DEFAULT_CAMERA_SCALE: f32 = 1.25;
-const MAX_SPEED_ZOOM_OUT: f32 = 0.2;
+pub(crate) const DEFAULT_CAMERA_SCALE: f32 = 2.5;
+const MAX_SPEED_ZOOM_OUT: f32 = 0.4;
 const SPEED_FOR_MAX_ZOOM_OUT: f32 = 450.0;
 
 /// Applies the player's thrust and turn controls to ship velocity.
@@ -99,7 +99,8 @@ mod tests {
         let scale_at_max_speed = camera_scale_for_speed(SPEED_FOR_MAX_ZOOM_OUT);
         let scale_above_max_speed = camera_scale_for_speed(SPEED_FOR_MAX_ZOOM_OUT * 2.0);
 
-        assert_eq!(scale_at_rest, DEFAULT_CAMERA_SCALE);
+        assert_eq!(scale_at_rest, 2.5);
+        assert_eq!(scale_at_max_speed, 2.9);
         assert!(scale_at_rest < scale_at_speed);
         assert!(scale_at_speed < scale_at_max_speed);
         assert_eq!(scale_at_max_speed, scale_above_max_speed);

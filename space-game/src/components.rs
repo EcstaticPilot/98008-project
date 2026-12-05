@@ -82,6 +82,14 @@ pub(crate) struct CaptureCrate {
 #[derive(Component)]
 pub(crate) struct CrateProgressLabel;
 
+/// Top-of-screen panel shown while the player is inside a crate capture area.
+#[derive(Component)]
+pub(crate) struct CrateCaptureHud;
+
+/// Percentage text displayed by the crate capture HUD panel.
+#[derive(Component)]
+pub(crate) struct CrateCaptureHudText;
+
 /// Marks enemies spawned to defend a crate while it is being captured.
 #[derive(Component)]
 pub(crate) struct CrateDefender;
@@ -136,6 +144,8 @@ pub(crate) struct EnemyShip {
     pub(crate) flyby_side: f32,
     /// Whether the enemy is currently passing the player.
     pub(crate) flyby_passing: bool,
+    /// Whether this enemy has detected the player and entered combat.
+    pub(crate) has_seen_player: bool,
 }
 
 /// Distinct movement and firing strategies used by enemy ships.
@@ -232,6 +242,8 @@ pub(crate) struct Projectile {
     pub(crate) faction: ProjectileFaction,
     /// Health removed on impact.
     pub(crate) damage: f32,
+    /// World-space origin used to enforce the configured range.
+    pub(crate) origin: Vec2,
 }
 
 /// Cooldown state for the player's projectile mount.
@@ -297,6 +309,10 @@ pub(crate) const MINIMAP_MIN_RANGE: f32 = 500.0;
 pub(crate) const MINIMAP_MAX_RANGE: f32 = 2000.0;
 /// Diameter of the player and enemy markers in UI pixels.
 pub(crate) const MINIMAP_DOT_SIZE: f32 = 8.0;
+/// Depth of an enemy health-bar background relative to its ship.
+pub(crate) const ENEMY_HEALTH_BAR_BACKGROUND_Z: f32 = 2.0;
+/// Depth of an enemy health-bar fill, layered ahead of its background.
+pub(crate) const ENEMY_HEALTH_BAR_FILL_Z: f32 = 2.1;
 
 #[cfg(test)]
 mod tests {

@@ -19,7 +19,7 @@ pub(crate) struct Cli {
     pub(crate) config: Option<PathBuf>,
 }
 
-/// Validated window and enemy-spawn settings loaded from JSON.
+/// Validated window, projectile, enemy, and crate-spawn settings loaded from JSON.
 #[derive(Clone, Debug, Deserialize, Resource)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct GameConfig {
@@ -29,6 +29,22 @@ pub(crate) struct GameConfig {
     pub(crate) window_height: u32,
     /// Start in borderless fullscreen mode.
     pub(crate) fullscreen: bool,
+    /// Minimum distance from the player for a newly spawned crate.
+    pub(crate) crate_spawn_min_distance: f32,
+    /// Maximum distance from the player for a newly spawned crate.
+    pub(crate) crate_spawn_max_distance: f32,
+    /// Maximum distance a projectile may travel from its firing point.
+    pub(crate) projectile_max_range: f32,
+    /// Player projectile speed in world units per second.
+    pub(crate) player_projectile_speed: f32,
+    /// Damage dealt by a player projectile.
+    pub(crate) player_projectile_damage: f32,
+    /// Seconds between player turret shots.
+    pub(crate) player_projectile_fire_interval_seconds: f32,
+    /// Enemy projectile speed in world units per second.
+    pub(crate) enemy_projectile_speed: f32,
+    /// Damage dealt by an enemy projectile.
+    pub(crate) enemy_projectile_damage: f32,
     /// Ordered difficulty stages for enemy spawning.
     pub(crate) enemy_waves: Vec<EnemyWave>,
 }
@@ -86,6 +102,14 @@ impl Default for GameConfig {
             window_width: 1280,
             window_height: 720,
             fullscreen: false,
+            crate_spawn_min_distance: 3000.0,
+            crate_spawn_max_distance: 5000.0,
+            projectile_max_range: 3000.0,
+            player_projectile_speed: 500.0,
+            player_projectile_damage: 20.0,
+            player_projectile_fire_interval_seconds: 0.5,
+            enemy_projectile_speed: 360.0,
+            enemy_projectile_damage: 12.0,
             enemy_waves: vec![
                 EnemyWave {
                     starts_after_seconds: 0.0,
@@ -139,6 +163,34 @@ impl GameConfig {
                 "window size {}x{} is outside supported bounds",
                 self.window_width, self.window_height
             )));
+        }
+
+        if !self.crate_spawn_min_distance.is_finite()
+            || !self.crate_spawn_max_distance.is_finite()
+            || self.crate_spawn_min_distance <= 0.0
+            || self.crate_spawn_max_distance <= self.crate_spawn_min_distance
+        {
+            return Err(ConfigError::Invalid(
+                "crate spawn distances must be finite, positive, and increasing".to_owned(),
+            ));
+        }
+
+        let projectile_settings = [
+            self.projectile_max_range,
+            self.player_projectile_speed,
+            self.player_projectile_damage,
+            self.player_projectile_fire_interval_seconds,
+            self.enemy_projectile_speed,
+            self.enemy_projectile_damage,
+        ];
+        if projectile_settings
+            .iter()
+            .any(|value| !value.is_finite() || *value <= 0.0)
+        {
+            return Err(ConfigError::Invalid(
+                "projectile range, speed, damage, and firing interval must be finite and positive"
+                    .to_owned(),
+            ));
         }
 
         let Some(first_wave) = self.enemy_waves.first() else {
@@ -217,15 +269,37 @@ mod tests {
     }
 
     #[test]
+    fn invalid_crate_spawn_distances_are_rejected() {
+        let mut config = GameConfig::default();
+        config.crate_spawn_max_distance = config.crate_spawn_min_distance;
+
+        assert!(config.validate().is_err());
+    }
+
+    #[test]
+    fn invalid_projectile_settings_are_rejected() {
+        let config = GameConfig {
+            projectile_max_range: 0.0,
+            ..GameConfig::default()
+        };
+
+        assert!(config.validate().is_err());
+    }
+
+    #[test]
     fn json_configuration_overrides_selected_defaults() {
         let config: GameConfig = serde_json::from_str(
-            r#"{"window_width":1600,"enemy_waves":[{"starts_after_seconds":0.0,"spawn_interval_seconds":2.5,"max_enemies":4}]}"#,
+            r#"{"window_width":1600,"projectile_max_range":3600.0,"player_projectile_speed":650.0,"enemy_waves":[{"starts_after_seconds":0.0,"spawn_interval_seconds":2.5,"max_enemies":4}]}"#,
         )
         .expect("valid JSON should deserialize using defaults for omitted fields");
         config.validate().expect("configuration should be valid");
 
         assert_eq!(config.window_width, 1600);
         assert_eq!(config.window_height, 720);
+        assert_eq!(config.crate_spawn_min_distance, 3000.0);
+        assert_eq!(config.crate_spawn_max_distance, 5000.0);
+        assert_eq!(config.projectile_max_range, 3600.0);
+        assert_eq!(config.player_projectile_speed, 650.0);
         assert_eq!(config.enemy_waves[0].spawn_interval_seconds, 2.5);
     }
 
@@ -236,5 +310,8 @@ mod tests {
 
         assert_eq!(config.enemy_waves.len(), 3);
         assert_eq!(config.wave_at(0.0).unwrap().max_enemies, 6);
+        assert_eq!(config.crate_spawn_min_distance, 3000.0);
+        assert_eq!(config.crate_spawn_max_distance, 5000.0);
+        assert_eq!(config.projectile_max_range, 3000.0);
     }
 }

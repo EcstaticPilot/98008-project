@@ -3,10 +3,11 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    CrateAssets, CrateMapArrow, EnemyAssets, FlameAssets, FlameEmitter, GameEntity, Health,
-    MINIMAP_DOT_SIZE, MINIMAP_SIZE, MinimapRoot, MinimapState, PLAYER_MAX_HEALTH, Player,
-    PlayerHealthBarFill, ProjectileAssets, ProjectileWeapon, SHIP_EXHAUST_OFFSET, STAR_COUNT,
-    STAR_FIELD_HALF_SIZE, Ship, Star, Thrust, TurretHardpoint, Velocity,
+    CrateAssets, CrateCaptureHud, CrateCaptureHudText, CrateMapArrow, EnemyAssets, FlameAssets,
+    FlameEmitter, GameEntity, Health, MINIMAP_DOT_SIZE, MINIMAP_SIZE, MinimapRoot, MinimapState,
+    PLAYER_MAX_HEALTH, Player, PlayerHealthBarFill, ProjectileAssets, ProjectileWeapon,
+    SHIP_EXHAUST_OFFSET, STAR_COUNT, STAR_FIELD_HALF_SIZE, Ship, Star, Thrust, TurretHardpoint,
+    Velocity,
 };
 use crate::config::GameSession;
 
@@ -96,6 +97,41 @@ pub(crate) fn spawn_game_world(
                 BackgroundColor(Color::srgb(0.2, 0.9, 0.42)),
                 PlayerHealthBarFill,
             ));
+        });
+
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(24),
+                width: percent(100),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                display: Display::None,
+                ..default()
+            },
+            CrateCaptureHud,
+            GameEntity,
+        ))
+        .with_children(|hud| {
+            hud.spawn((
+                Node {
+                    padding: UiRect::axes(px(18), px(8)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.02, 0.06, 0.04, 0.88)),
+            ))
+            .with_children(|panel| {
+                panel.spawn((
+                    Text::new("Crate capture: 0%"),
+                    TextFont {
+                        font_size: FontSize::Px(22.0),
+                        ..default()
+                    },
+                    TextColor(Color::srgb(0.65, 1.0, 0.7)),
+                    CrateCaptureHudText,
+                ));
+            });
         });
 
     commands

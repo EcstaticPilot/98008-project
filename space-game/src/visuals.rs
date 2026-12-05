@@ -3,10 +3,11 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    CaptureCrate, CrateMapArrow, CrateMapDot, DamageFlash, EnemyHealthBar, EnemyMapDot, EnemyShip,
-    FlameAssets, FlameEmitter, FlameParticle, GameEntity, Health, MINIMAP_DOT_SIZE,
-    MINIMAP_MAX_RANGE, MINIMAP_MIN_RANGE, MINIMAP_SIZE, MinimapRoot, MinimapState,
-    PLAYER_MAX_HEALTH, Player, PlayerHealthBarFill, STAR_FIELD_HALF_SIZE, Star, Thrust, Velocity,
+    CaptureCrate, CrateMapArrow, CrateMapDot, DamageFlash, ENEMY_HEALTH_BAR_FILL_Z, EnemyHealthBar,
+    EnemyMapDot, EnemyShip, FlameAssets, FlameEmitter, FlameParticle, GameEntity, Health,
+    MINIMAP_DOT_SIZE, MINIMAP_MAX_RANGE, MINIMAP_MIN_RANGE, MINIMAP_SIZE, MinimapRoot,
+    MinimapState, PLAYER_MAX_HEALTH, Player, PlayerHealthBarFill, STAR_FIELD_HALF_SIZE, Star,
+    Thrust, Velocity,
 };
 
 const ENEMY_HEALTH_BAR_WIDTH: f32 = 66.0;
@@ -156,7 +157,7 @@ pub(crate) fn update_health_bars(
 
 fn enemy_health_fill_position(ship_rotation: Quat, ratio: f32) -> Vec3 {
     let left_alignment = Vec3::new(-ENEMY_HEALTH_BAR_WIDTH * (1.0 - ratio) * 0.5, 0.0, 0.0);
-    Vec3::new(0.0, 66.0, 2.0) + ship_rotation.inverse() * left_alignment
+    Vec3::new(0.0, 66.0, ENEMY_HEALTH_BAR_FILL_Z) + ship_rotation.inverse() * left_alignment
 }
 
 /// Refreshes minimap range and enemy markers once per second, culling distant ships.
@@ -443,6 +444,7 @@ mod tests {
                     attack_style: EnemyAttackStyle::Charge,
                     flyby_side: 1.0,
                     flyby_passing: false,
+                    has_seen_player: false,
                 },
                 Transform::from_translation(enemy_position),
             ))
@@ -509,6 +511,7 @@ mod tests {
                     attack_style: EnemyAttackStyle::Charge,
                     flyby_side: 1.0,
                     flyby_passing: false,
+                    has_seen_player: false,
                 },
                 Transform::from_xyz(900.0, 0.0, 0.0),
             ))
@@ -625,6 +628,7 @@ mod tests {
                     attack_style: EnemyAttackStyle::HoldDistance,
                     flyby_side: 1.0,
                     flyby_passing: false,
+                    has_seen_player: false,
                 },
                 Transform::from_rotation(ship_rotation),
                 Health(30.0),
@@ -674,5 +678,6 @@ mod tests {
             ship_rotation * (fill_transform.translation - background_transform.translation);
         assert!((world_offset.x + ENEMY_HEALTH_BAR_WIDTH * 0.25).abs() < 1e-5);
         assert!(world_offset.y.abs() < 1e-5);
+        assert!((world_offset.z - 0.1).abs() < 1e-5);
     }
 }

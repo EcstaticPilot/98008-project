@@ -3,15 +3,19 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    DamageFlash, Damageable, EnemyAssets, EnemyAttackStyle, EnemyHealthBar, EnemyShip, EnemyTurret,
-    FlameEmitter, GameEntity, Health, Player, PlayerDefeated, Projectile, ProjectileFaction,
-    Thrust, Velocity,
+    CaptureCrate, DamageFlash, Damageable, ENEMY_HEALTH_BAR_BACKGROUND_Z, ENEMY_HEALTH_BAR_FILL_Z,
+    EnemyAssets, EnemyAttackStyle, EnemyHealthBar, EnemyShip, EnemyTurret, FlameEmitter,
+    GameEntity, Health, MINIMAP_MAX_RANGE, MinimapState, Player, PlayerDefeated, Projectile,
+    ProjectileFaction, Thrust, Velocity,
 };
 use crate::config::{GameConfig, GameSession};
 use crate::screens::GameState;
 
-const ENEMY_SPAWN_MIN_DISTANCE: f32 = 700.0;
-const ENEMY_SPAWN_MAX_DISTANCE: f32 = 950.0;
+const ENEMY_SPAWN_CLEARANCE: f32 = 150.0;
+const ENEMY_SPAWN_MAX_CLEARANCE: f32 = 300.0;
+const ENEMY_SPAWN_CRATE_OFFSET: f32 = 500.0;
+const ENEMY_SPAWN_LANES: [f32; 5] = [-400.0, -200.0, 0.0, 200.0, 400.0];
+const ENEMY_SIGHT_RADIUS: f32 = 4000.0;
 const ENEMY_HEALTH: f32 = 60.0;
 const ENEMY_THRUST_ACCELERATION: f32 = 180.0;
 const ENEMY_TURN_ACCELERATION: f32 = 7.0;
@@ -19,8 +23,6 @@ const ENEMY_MAX_TURN_RATE: f32 = 2.8;
 const ENEMY_HOLD_RANGE: f32 = 460.0;
 const ENEMY_FLYBY_START_DISTANCE: f32 = 360.0;
 const ENEMY_FLYBY_END_DISTANCE: f32 = 760.0;
-const ENEMY_PROJECTILE_SPEED: f32 = 360.0;
-const ENEMY_PROJECTILE_DAMAGE: f32 = 12.0;
 const DAMAGE_FLASH_DURATION: f32 = 0.18;
 const PLAYER_HIT_RADIUS: f32 = 30.0;
 const ENEMY_HIT_RADIUS: f32 = 30.0;
@@ -50,6 +52,32 @@ fn random_attack_style(value: f32) -> EnemyAttackStyle {
     }
 }
 
+/// Picks a deterministic spawn point near a crate but outside the minimap radius.
+pub(crate) fn enemy_spawn_position_around_crate(
+    player_position: Vec3,
+    crate_position: Vec3,
+    minimap_range: f32,
+    spawn_index: usize,
+) -> Vec3 {
+    let player_xy = player_position.truncate();
+    let crate_xy = crate_position.truncate();
+    let toward_crate = crate_xy - player_xy;
+    let direction = if toward_crate.length_squared() > f32::EPSILON {
+        toward_crate.normalize()
+    } else {
+        Vec2::from_angle(spawn_index as f32 * std::f32::consts::FRAC_PI_4)
+    };
+    let min_distance = minimap_range.max(MINIMAP_MAX_RANGE) + ENEMY_SPAWN_CLEARANCE;
+    let max_distance = MINIMAP_MAX_RANGE * 2.0 - ENEMY_SPAWN_MAX_CLEARANCE;
+    let distance =
+        (toward_crate.length() - ENEMY_SPAWN_CRATE_OFFSET).clamp(min_distance, max_distance);
+    let lane_offset = ENEMY_SPAWN_LANES[spawn_index % ENEMY_SPAWN_LANES.len()];
+    let perpendicular = Vec2::new(-direction.y, direction.x);
+    let position = player_xy + direction * distance + perpendicular * lane_offset;
+
+    position.extend(player_position.z)
+}
+
 /// Spawns a fully equipped enemy at the supplied world position.
 pub(crate) fn spawn_enemy_at(
     commands: &mut Commands<'_, '_>,
@@ -74,6 +102,7 @@ pub(crate) fn spawn_enemy_at(
                 attack_style,
                 flyby_side,
                 flyby_passing: false,
+                has_seen_player: false,
             },
             Health(ENEMY_HEALTH),
             Velocity(Vec3::ZERO),
@@ -113,7 +142,15 @@ pub(crate) fn spawn_enemy_at(
                     } else {
                         assets.health_bar_background.clone()
                     }),
-                    Transform::from_xyz(0.0, 66.0, 2.0),
+                    Transform::from_xyz(
+                        0.0,
+                        66.0,
+                        if is_fill {
+                            ENEMY_HEALTH_BAR_FILL_Z
+                        } else {
+                            ENEMY_HEALTH_BAR_BACKGROUND_Z
+                        },
+                    ),
                     Visibility::Hidden,
                     EnemyHealthBar {
                         max_health: ENEMY_HEALTH,
@@ -125,7 +162,7 @@ pub(crate) fn spawn_enemy_at(
         .id()
 }
 
-/// Adds enemies around the camera's view using the active difficulty stage.
+/// Spawns enemies near the closest crate using the active difficulty stage.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn spawn_enemies(
     mut commands: Commands,
@@ -133,9 +170,12 @@ pub(crate) fn spawn_enemies(
     config: Res<GameConfig>,
     mut session: ResMut<GameSession>,
     player: Single<(&Transform, &Health), With<Player>>,
+    crates: Query<(Entity, &Transform), With<CaptureCrate>>,
+    minimap: Res<MinimapState>,
     enemies: Query<(), With<EnemyShip>>,
     assets: Res<EnemyAssets>,
     mut random_state: Local<u64>,
+    mut spawn_sequence: Local<usize>,
 ) {
     if player.1.0 <= 0.0 {
         return;
@@ -156,13 +196,21 @@ pub(crate) fn spawn_enemies(
         return;
     }
 
-    let angle = random_range(&mut random_state, 0.0, std::f32::consts::TAU);
-    let distance = random_range(
-        &mut random_state,
-        ENEMY_SPAWN_MIN_DISTANCE,
-        ENEMY_SPAWN_MAX_DISTANCE,
+    let nearest_crate = crates.iter().min_by(|(_, left), (_, right)| {
+        left.translation
+            .distance_squared(player.0.translation)
+            .total_cmp(&right.translation.distance_squared(player.0.translation))
+    });
+    let Some((_, crate_transform)) = nearest_crate else {
+        return;
+    };
+    let position = enemy_spawn_position_around_crate(
+        player.0.translation,
+        crate_transform.translation,
+        minimap.range,
+        *spawn_sequence,
     );
-    let position = player.0.translation + Vec3::new(angle.cos(), angle.sin(), 0.0) * distance;
+    *spawn_sequence = spawn_sequence.wrapping_add(1);
     spawn_enemy_at(&mut commands, &assets, position, &mut random_state);
 }
 
@@ -206,6 +254,14 @@ pub(crate) fn update_enemies(
         let to_player = (player.0.translation - transform.translation).truncate();
         let distance = to_player.length();
         let toward_player = to_player.normalize_or_zero();
+        if distance <= ENEMY_SIGHT_RADIUS {
+            enemy.has_seen_player = true;
+        }
+        if !enemy.has_seen_player {
+            velocity.0 = Vec3::ZERO;
+            thrust.0 = 0.0;
+            continue;
+        }
         if distance <= f32::EPSILON {
             thrust.0 = 0.0;
             continue;
@@ -277,6 +333,7 @@ pub(crate) fn update_enemies(
 pub(crate) fn aim_and_fire_enemy_turrets(
     mut commands: Commands,
     time: Res<Time>,
+    config: Res<GameConfig>,
     player: Single<&Transform, (With<Player>, Without<EnemyTurret>)>,
     enemies: Query<(&Transform, &EnemyShip, &Velocity), (With<EnemyShip>, Without<EnemyTurret>)>,
     mut turrets: Query<
@@ -289,6 +346,9 @@ pub(crate) fn aim_and_fire_enemy_turrets(
         let Ok((ship_transform, enemy, ship_velocity)) = enemies.get(parent.0) else {
             continue;
         };
+        if !enemy.has_seen_player {
+            continue;
+        }
         let target_local =
             ship_transform.rotation.inverse() * (player.translation - ship_transform.translation);
         let aim_vector = target_local.truncate() - turret_transform.translation.truncate();
@@ -326,9 +386,10 @@ pub(crate) fn aim_and_fire_enemy_turrets(
             Transform::from_translation(muzzle_position).with_rotation(projectile_rotation),
             Projectile {
                 faction: ProjectileFaction::Enemy,
-                damage: ENEMY_PROJECTILE_DAMAGE,
+                damage: config.enemy_projectile_damage,
+                origin: muzzle_position.truncate(),
             },
-            Velocity(inherited_velocity + direction * ENEMY_PROJECTILE_SPEED),
+            Velocity(inherited_velocity + direction * config.enemy_projectile_speed),
             GameEntity,
         ));
     }
@@ -433,6 +494,7 @@ mod tests {
                     attack_style: EnemyAttackStyle::Charge,
                     flyby_side: 1.0,
                     flyby_passing: false,
+                    has_seen_player: false,
                 },
                 Health(ENEMY_HEALTH),
                 Transform::default(),
@@ -440,7 +502,14 @@ mod tests {
             .id();
         let projectile = app
             .world_mut()
-            .spawn((Projectile { faction, damage }, Transform::default()))
+            .spawn((
+                Projectile {
+                    faction,
+                    damage,
+                    origin: Vec2::ZERO,
+                },
+                Transform::default(),
+            ))
             .id();
         (app, player, enemy, projectile)
     }
@@ -450,6 +519,61 @@ mod tests {
         assert_eq!(random_attack_style(0.0), EnemyAttackStyle::HoldDistance);
         assert_eq!(random_attack_style(0.34), EnemyAttackStyle::Charge);
         assert_eq!(random_attack_style(0.67), EnemyAttackStyle::FlyBy);
+    }
+
+    #[test]
+    fn enemies_spawn_deterministically_near_crates_outside_the_minimap() {
+        let player_position = Vec3::ZERO;
+        let crate_position = Vec3::new(3000.0, 0.0, 0.0);
+        let first = enemy_spawn_position_around_crate(player_position, crate_position, 2000.0, 0);
+        let repeated =
+            enemy_spawn_position_around_crate(player_position, crate_position, 2000.0, 0);
+        let next_lane =
+            enemy_spawn_position_around_crate(player_position, crate_position, 2000.0, 1);
+
+        assert_eq!(first, repeated);
+        assert_ne!(first, next_lane);
+        assert!(first.distance(player_position) > MINIMAP_MAX_RANGE);
+        assert!(first.distance(player_position) < MINIMAP_MAX_RANGE * 2.0);
+        assert!(first.distance(player_position) < ENEMY_SIGHT_RADIUS);
+        assert!(first.distance(crate_position) < 700.0);
+    }
+
+    #[test]
+    fn enemy_attacks_after_detecting_the_player() {
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.add_systems(Update, update_enemies);
+        let player = app
+            .world_mut()
+            .spawn((Player, Health(100.0), Transform::from_xyz(0.0, 0.0, 0.0)))
+            .id();
+        let enemy = app
+            .world_mut()
+            .spawn((
+                EnemyShip {
+                    attack_style: EnemyAttackStyle::Charge,
+                    flyby_side: 1.0,
+                    flyby_passing: false,
+                    has_seen_player: false,
+                },
+                Transform::from_xyz(4500.0, 0.0, 0.0),
+                Velocity(Vec3::ZERO),
+                Thrust(0.0),
+            ))
+            .id();
+
+        app.update();
+        assert!(!app.world().get::<EnemyShip>(enemy).unwrap().has_seen_player);
+        assert_eq!(app.world().get::<Velocity>(enemy).unwrap().0, Vec3::ZERO);
+
+        app.world_mut()
+            .get_mut::<Transform>(player)
+            .unwrap()
+            .translation = Vec3::new(3000.0, 0.0, 0.0);
+        app.update();
+
+        assert!(app.world().get::<EnemyShip>(enemy).unwrap().has_seen_player);
     }
 
     #[test]

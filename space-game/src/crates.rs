@@ -3,20 +3,20 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    CaptureCrate, CrateAssets, CrateDefender, CrateProgressLabel, EnemyAssets, GameEntity, Player,
+    CaptureCrate, CrateAssets, CrateCaptureHud, CrateCaptureHudText, CrateDefender,
+    CrateProgressLabel, EnemyAssets, GameEntity, MinimapState, Player,
 };
+use crate::config::GameConfig;
 use crate::enemy;
 
-pub(crate) const CAPTURE_RADIUS: f32 = 220.0;
+pub(crate) const CAPTURE_RADIUS: f32 = 880.0;
 
 const INITIAL_CRATE_COUNT: usize = 3;
-const CRATE_SPAWN_MIN_DISTANCE: f32 = 850.0;
-const CRATE_SPAWN_MAX_DISTANCE: f32 = 1450.0;
+const MIN_CRATE_SEPARATION: f32 = 3000.0;
+const CRATE_POSITION_ATTEMPTS: usize = 128;
 const CAPTURE_DURATION_SECONDS: f32 = 18.0;
 const PROGRESS_DECAY_DURATION_SECONDS: f32 = 90.0;
 const DEFENDER_SPAWN_INTERVAL_SECONDS: f32 = 3.0;
-const DEFENDER_SPAWN_MIN_DISTANCE: f32 = 420.0;
-const DEFENDER_SPAWN_MAX_DISTANCE: f32 = 600.0;
 const MAX_ACTIVE_CRATE_DEFENDERS: usize = 3;
 const OPENED_CRATE_LIFETIME_SECONDS: f32 = 2.0;
 
@@ -41,15 +41,20 @@ pub(crate) fn spawn_initial_crates(
     mut commands: Commands,
     player: Single<&Transform, With<Player>>,
     assets: Res<CrateAssets>,
+    config: Res<GameConfig>,
     mut random_state: Local<u64>,
 ) {
+    let mut existing_positions = Vec::with_capacity(INITIAL_CRATE_COUNT);
     for _ in 0..INITIAL_CRATE_COUNT {
-        spawn_crate(
+        let position = spawn_crate(
             &mut commands,
             &assets,
             player.translation,
+            &existing_positions,
+            &config,
             &mut random_state,
         );
+        existing_positions.push(position);
     }
 }
 
@@ -57,18 +62,26 @@ pub(crate) fn spawn_initial_crates(
 pub(crate) fn maintain_crates(
     mut commands: Commands,
     player: Single<&Transform, With<Player>>,
-    crates: Query<(), With<CaptureCrate>>,
+    crates: Query<&Transform, With<CaptureCrate>>,
     assets: Res<CrateAssets>,
+    config: Res<GameConfig>,
     mut random_state: Local<u64>,
 ) {
-    let missing = INITIAL_CRATE_COUNT.saturating_sub(crates.iter().count());
+    let mut existing_positions: Vec<_> = crates
+        .iter()
+        .map(|transform| transform.translation)
+        .collect();
+    let missing = INITIAL_CRATE_COUNT.saturating_sub(existing_positions.len());
     for _ in 0..missing {
-        spawn_crate(
+        let position = spawn_crate(
             &mut commands,
             &assets,
             player.translation,
+            &existing_positions,
+            &config,
             &mut random_state,
         );
+        existing_positions.push(position);
     }
 }
 
@@ -76,15 +89,17 @@ fn spawn_crate(
     commands: &mut Commands<'_, '_>,
     assets: &CrateAssets,
     player_position: Vec3,
+    existing_positions: &[Vec3],
+    config: &GameConfig,
     random_state: &mut u64,
-) {
-    let angle = random_range(random_state, 0.0, std::f32::consts::TAU);
-    let distance = random_range(
+) -> Vec3 {
+    let position = crate_spawn_position(
+        player_position,
+        existing_positions,
+        config.crate_spawn_min_distance,
+        config.crate_spawn_max_distance,
         random_state,
-        CRATE_SPAWN_MIN_DISTANCE,
-        CRATE_SPAWN_MAX_DISTANCE,
     );
-    let position = player_position + Vec3::new(angle.cos(), angle.sin(), 0.0) * distance;
 
     commands
         .spawn((
@@ -126,6 +141,42 @@ fn spawn_crate(
                 CrateProgressLabel,
             ));
         });
+    position
+}
+
+fn crate_spawn_position(
+    player_position: Vec3,
+    existing_positions: &[Vec3],
+    min_player_distance: f32,
+    max_player_distance: f32,
+    random_state: &mut u64,
+) -> Vec3 {
+    let mut best_position = player_position;
+    let mut best_separation = f32::NEG_INFINITY;
+
+    for _ in 0..CRATE_POSITION_ATTEMPTS {
+        let angle = random_range(random_state, 0.0, std::f32::consts::TAU);
+        let distance = random_range(random_state, min_player_distance, max_player_distance);
+        let candidate = player_position + Vec3::new(angle.cos(), angle.sin(), 0.0) * distance;
+        let separation = existing_positions
+            .iter()
+            .map(|position| candidate.distance(*position))
+            .fold(f32::INFINITY, f32::min);
+
+        if separation >= MIN_CRATE_SEPARATION {
+            return candidate;
+        }
+        if separation > best_separation {
+            best_position = candidate;
+            best_separation = separation;
+        }
+    }
+
+    warn!(
+        "could not place crate at least {MIN_CRATE_SEPARATION:.0} units from existing crates; \
+         best available separation is {best_separation:.0}"
+    );
+    best_position
 }
 
 /// Updates capture percentages and opens a crate after sustained presence.
@@ -135,6 +186,8 @@ pub(crate) fn update_crate_progress(
     time: Res<Time>,
     mut crates: Query<(Entity, &Transform, &mut CaptureCrate)>,
     mut labels: Query<(&ChildOf, &mut Text2d), With<CrateProgressLabel>>,
+    mut capture_hud: Query<&mut Node, With<CrateCaptureHud>>,
+    mut capture_hud_text: Query<&mut Text, With<CrateCaptureHudText>>,
 ) {
     let delta = time.delta_secs();
     let player_position = player.translation.truncate();
@@ -146,7 +199,9 @@ pub(crate) fn update_crate_progress(
             if capture.cleanup_timer <= 0.0 {
                 commands.entity(entity).despawn();
             }
-            progress_by_crate.push((entity, capture.progress));
+            capture.is_capturing =
+                player_inside_capture(player_position, transform.translation.truncate());
+            progress_by_crate.push((entity, capture.progress, capture.is_capturing));
             continue;
         }
 
@@ -163,13 +218,13 @@ pub(crate) fn update_crate_progress(
             // Keep upgrade selection and application out of this capture system.
         }
 
-        progress_by_crate.push((entity, capture.progress));
+        progress_by_crate.push((entity, capture.progress, capture.is_capturing));
     }
 
     for (parent, mut label) in &mut labels {
-        let Some((_, progress)) = progress_by_crate
+        let Some((_, progress, _)) = progress_by_crate
             .iter()
-            .find(|(entity, _)| *entity == parent.0)
+            .find(|(entity, _, _)| *entity == parent.0)
         else {
             continue;
         };
@@ -178,16 +233,39 @@ pub(crate) fn update_crate_progress(
             label.0 = percentage;
         }
     }
+
+    let active_capture = progress_by_crate
+        .iter()
+        .find(|(_, _, is_capturing)| *is_capturing);
+    for mut node in &mut capture_hud {
+        node.display = if active_capture.is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+    if let Some((_, progress, _)) = active_capture {
+        let percentage = format!("Crate capture: {:.0}%", progress * 100.0);
+        for mut text in &mut capture_hud_text {
+            if text.0 != percentage {
+                text.0 = percentage.clone();
+            }
+        }
+    }
 }
 
 /// Spawns defenders at intervals while the player is actively capturing a crate.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn spawn_crate_defenders(
     mut commands: Commands,
     time: Res<Time>,
     assets: Res<EnemyAssets>,
+    player: Single<&Transform, With<Player>>,
+    minimap: Res<MinimapState>,
     mut crates: Query<(&Transform, &mut CaptureCrate)>,
     defenders: Query<(), With<CrateDefender>>,
     mut random_state: Local<u64>,
+    mut spawn_sequence: Local<usize>,
 ) {
     let mut active_defenders = defenders.iter().count();
     for (transform, mut capture) in &mut crates {
@@ -200,17 +278,17 @@ pub(crate) fn spawn_crate_defenders(
             continue;
         }
 
-        let angle = random_range(&mut random_state, 0.0, std::f32::consts::TAU);
-        let distance = random_range(
-            &mut random_state,
-            DEFENDER_SPAWN_MIN_DISTANCE,
-            DEFENDER_SPAWN_MAX_DISTANCE,
+        let position = enemy::enemy_spawn_position_around_crate(
+            player.translation,
+            transform.translation,
+            minimap.range,
+            *spawn_sequence,
         );
-        let position = transform.translation + Vec3::new(angle.cos(), angle.sin(), 0.0) * distance;
         let defender = enemy::spawn_enemy_at(&mut commands, &assets, position, &mut random_state);
         commands.entity(defender).insert(CrateDefender);
         capture.enemy_spawn_timer = DEFENDER_SPAWN_INTERVAL_SECONDS;
         active_defenders += 1;
+        *spawn_sequence = spawn_sequence.wrapping_add(1);
     }
 }
 
@@ -244,8 +322,26 @@ mod tests {
 
     #[test]
     fn capture_requires_the_player_to_be_inside_the_radius() {
-        assert!(player_inside_capture(Vec2::new(220.0, 0.0), Vec2::ZERO));
-        assert!(!player_inside_capture(Vec2::new(220.1, 0.0), Vec2::ZERO));
+        assert!(player_inside_capture(Vec2::new(880.0, 0.0), Vec2::ZERO));
+        assert!(!player_inside_capture(Vec2::new(880.1, 0.0), Vec2::ZERO));
+    }
+
+    #[test]
+    fn spawned_crates_are_at_least_three_thousand_units_apart() {
+        let mut random_state = 1;
+        let mut positions = Vec::new();
+        for _ in 0..INITIAL_CRATE_COUNT {
+            let position =
+                crate_spawn_position(Vec3::ZERO, &positions, 3000.0, 5000.0, &mut random_state);
+            assert!(position.length() >= 3000.0);
+            assert!(position.length() <= 5000.0);
+            assert!(
+                positions
+                    .iter()
+                    .all(|existing: &Vec3| position.distance(*existing) >= MIN_CRATE_SEPARATION)
+            );
+            positions.push(position);
+        }
     }
 
     #[test]
@@ -255,6 +351,14 @@ mod tests {
         app.add_systems(Update, update_crate_progress);
         app.world_mut()
             .spawn((Player, Transform::from_xyz(0.0, 0.0, 0.0)));
+        let hud = app
+            .world_mut()
+            .spawn((Node::default(), CrateCaptureHud))
+            .id();
+        let hud_text = app
+            .world_mut()
+            .spawn((Text::new("Crate capture: 0%"), CrateCaptureHudText))
+            .id();
         let crate_entity = app
             .world_mut()
             .spawn((
@@ -282,6 +386,11 @@ mod tests {
                 .abs()
                 < 1e-6
         );
+        assert_eq!(app.world().get::<Node>(hud).unwrap().display, Display::Flex);
+        assert_eq!(
+            app.world().get::<Text>(hud_text).unwrap().0,
+            "Crate capture: 50%"
+        );
 
         app.world_mut()
             .get_mut::<Transform>(crate_entity)
@@ -300,6 +409,7 @@ mod tests {
                 .abs()
                 < 1e-6
         );
+        assert_eq!(app.world().get::<Node>(hud).unwrap().display, Display::None);
     }
 
     #[test]
@@ -337,6 +447,7 @@ mod tests {
     fn crate_capture_spawns_enemy_defenders() {
         let mut app = App::new();
         app.insert_resource(Time::<()>::default());
+        app.insert_resource(MinimapState::default());
         app.insert_resource(EnemyAssets {
             ship_image: Handle::default(),
             turret_mesh: Handle::default(),
@@ -350,6 +461,8 @@ mod tests {
             projectile_material: Handle::default(),
         });
         app.add_systems(Update, spawn_crate_defenders);
+        app.world_mut()
+            .spawn((Player, Transform::from_xyz(0.0, 0.0, 0.0)));
         app.world_mut().spawn((
             Transform::default(),
             CaptureCrate {
@@ -364,7 +477,8 @@ mod tests {
         app.update();
 
         let world = app.world_mut();
-        let mut defenders = world.query_filtered::<Entity, With<CrateDefender>>();
-        assert_eq!(defenders.iter(world).count(), 1);
+        let mut defenders = world.query_filtered::<&Transform, With<CrateDefender>>();
+        let defender_position = defenders.single(world).unwrap().translation;
+        assert!(defender_position.distance(Vec3::ZERO) > crate::components::MINIMAP_MAX_RANGE);
     }
 }

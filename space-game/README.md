@@ -1,12 +1,14 @@
 # Space Game
 
 A Rust and Bevy 2D space-combat game. Fly with thrust-based movement, aim the
-ship's projectile turrets with the mouse, and fight enemy ships. A bottom-right
-minimap marks nearby enemies and supply crates, points toward the nearest crate,
-adjusts its range over time, and removes enemies that travel beyond twice its
-current range. Hold position inside a crate's green capture circle to open it;
-enemies arrive while it is being captured, and progress slowly decays after
-leaving the circle. Upgrade rewards are reserved for a future implementation.
+ship's projectile turrets with the mouse, and fight enemy ships. Enemies spawn
+in deterministic formations near crates, outside the minimap radius, and pursue
+the player after detecting them. A bottom-right minimap marks nearby enemies and
+supply crates, points toward the nearest crate, adjusts its range over time, and
+removes enemies that travel beyond twice its current range. Hold position inside
+a crate's green capture circle to open it; enemies arrive while it is being
+captured, and progress slowly decays after leaving the circle. Upgrade rewards
+are reserved for a future implementation.
 ## Run
 
 Install a stable Rust toolchain and the graphics drivers required by Bevy, then
@@ -39,10 +41,14 @@ available command-line options.
 ## Configuration
 
 The JSON configuration controls the initial window dimensions, fullscreen
-mode, and enemy difficulty stages. Each stage specifies the elapsed run time,
-enemy spawn interval, and maximum active enemies. Stages must be ordered and
-the first stage must start at zero. Invalid files are reported before the game
-window opens.
+mode, crate spawn distances, projectile range and combat tuning, and enemy
+difficulty stages. Projectile range is shared by both teams; projectile speed
+and damage are configurable for each team, and the player's firing interval is
+configurable. Crate spawn distances define the annulus around the player where
+new crates can appear; crates are placed at least 3,000 world units apart. Each
+enemy stage specifies the elapsed run time, enemy spawn interval, and maximum
+active enemies. Stages must be ordered and the first stage must start at zero.
+Invalid files are reported before the game window opens.
 
 ## Development
 

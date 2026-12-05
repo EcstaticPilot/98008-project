@@ -6,6 +6,7 @@ use crate::components::{
     GameEntity, Player, PlayerDefeated, Projectile, ProjectileAssets, ProjectileFaction,
     ProjectileWeapon, TurretHardpoint, Velocity,
 };
+use crate::config::GameConfig;
 
 /// Restricts each side turret to its half-plane and leaves the top turret free.
 fn constrain_turret_angle(angle: f32, hardpoint: TurretHardpoint) -> f32 {
@@ -42,6 +43,7 @@ pub(crate) fn aim_and_fire_turrets(
     >,
     mut turrets: Query<(&mut Transform, &TurretHardpoint, &mut ProjectileWeapon), Without<Player>>,
     projectile_assets: Res<ProjectileAssets>,
+    config: Res<GameConfig>,
 ) {
     let cursor_target = window.cursor_position().and_then(|cursor_position| {
         camera
@@ -74,7 +76,7 @@ pub(crate) fn aim_and_fire_turrets(
         if weapon.cooldown > 0.0 {
             continue;
         }
-        weapon.cooldown = 0.5;
+        weapon.cooldown = config.player_projectile_fire_interval_seconds;
 
         let local_direction = transform.rotation * Vec3::X;
         let direction = player.0.rotation * local_direction;
@@ -89,10 +91,11 @@ pub(crate) fn aim_and_fire_turrets(
             MeshMaterial2d(projectile_assets.material.clone()),
             Projectile {
                 faction: ProjectileFaction::Player,
-                damage: 20.0,
+                damage: config.player_projectile_damage,
+                origin: muzzle_position.truncate(),
             },
             GameEntity,
-            Velocity(inherited_velocity + direction * 500.0),
+            Velocity(inherited_velocity + direction * config.player_projectile_speed),
             Transform::from_translation(muzzle_position).with_rotation(projectile_rotation),
         ));
     }
@@ -101,20 +104,61 @@ pub(crate) fn aim_and_fire_turrets(
 /// Removes projectiles that travel too far from the player.
 pub(crate) fn remove_distant_projectiles(
     mut commands: Commands,
-    projectiles: Query<(Entity, &Transform), With<Projectile>>,
-    player: Single<&Transform, With<Player>>,
+    projectiles: Query<(Entity, &Transform, &Projectile)>,
+    config: Res<GameConfig>,
 ) {
-    for (entity, transform) in &projectiles {
-        let relative_position = transform.translation - player.translation;
-        if relative_position.x.abs() > 1000.0 || relative_position.y.abs() > 1000.0 {
+    for (entity, transform, projectile) in &projectiles {
+        if projectile_exceeded_range(
+            transform.translation.truncate(),
+            projectile.origin,
+            config.projectile_max_range,
+        ) {
             commands.entity(entity).despawn();
         }
     }
 }
 
+fn projectile_exceeded_range(position: Vec2, origin: Vec2, max_range: f32) -> bool {
+    position.distance_squared(origin) > max_range * max_range
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn projectiles_are_removed_only_after_the_configured_range() {
+        let mut app = App::new();
+        app.insert_resource(GameConfig::default());
+        app.add_systems(Update, remove_distant_projectiles);
+        let in_range = app
+            .world_mut()
+            .spawn((
+                Projectile {
+                    faction: ProjectileFaction::Player,
+                    damage: 20.0,
+                    origin: Vec2::ZERO,
+                },
+                Transform::from_xyz(3000.0, 0.0, 0.0),
+            ))
+            .id();
+        let out_of_range = app
+            .world_mut()
+            .spawn((
+                Projectile {
+                    faction: ProjectileFaction::Enemy,
+                    damage: 12.0,
+                    origin: Vec2::ZERO,
+                },
+                Transform::from_xyz(3000.1, 0.0, 0.0),
+            ))
+            .id();
+
+        app.update();
+
+        assert!(app.world().get::<Projectile>(in_range).is_some());
+        assert!(app.world().get::<Projectile>(out_of_range).is_none());
+    }
 
     #[test]
     fn side_turrets_cannot_aim_across_the_ship() {
