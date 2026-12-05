@@ -3,8 +3,9 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    EnemyAssets, EnemyAttackStyle, EnemyShip, EnemyTurret, FlameEmitter, GameEntity, Health,
-    Player, PlayerDefeated, Projectile, ProjectileFaction, Thrust, Velocity,
+    DamageFlash, EnemyAssets, EnemyAttackStyle, EnemyHealthBar, EnemyShip, EnemyTurret,
+    FlameEmitter, GameEntity, Health, Player, PlayerDefeated, Projectile, ProjectileFaction,
+    Thrust, Velocity,
 };
 use crate::screens::GameState;
 
@@ -21,6 +22,7 @@ const ENEMY_FLYBY_START_DISTANCE: f32 = 360.0;
 const ENEMY_FLYBY_END_DISTANCE: f32 = 760.0;
 const ENEMY_PROJECTILE_SPEED: f32 = 360.0;
 const ENEMY_PROJECTILE_DAMAGE: f32 = 12.0;
+const DAMAGE_FLASH_DURATION: f32 = 0.18;
 const PLAYER_HIT_RADIUS: f32 = 30.0;
 const ENEMY_HIT_RADIUS: f32 = 30.0;
 
@@ -123,6 +125,23 @@ pub(crate) fn spawn_enemies(
                             Transform::from_xyz(7.0, 0.0, 0.1),
                         ));
                     });
+            }
+
+            for is_fill in [false, true] {
+                parent.spawn((
+                    Mesh2d(assets.health_bar_mesh.clone()),
+                    MeshMaterial2d(if is_fill {
+                        assets.health_bar_fill.clone()
+                    } else {
+                        assets.health_bar_background.clone()
+                    }),
+                    Transform::from_xyz(0.0, 66.0, 2.0),
+                    Visibility::Hidden,
+                    EnemyHealthBar {
+                        max_health: ENEMY_HEALTH,
+                        is_fill,
+                    },
+                ));
             }
         });
 }
@@ -297,7 +316,7 @@ pub(crate) fn resolve_projectile_hits(
     mut commands: Commands,
     projectiles: Query<(Entity, &Transform, &Projectile)>,
     mut enemies: Query<(Entity, &Transform, &mut Health), (With<EnemyShip>, Without<Player>)>,
-    mut player: Single<(&Transform, &mut Health), (With<Player>, Without<EnemyShip>)>,
+    mut player: Single<(Entity, &Transform, &mut Health), (With<Player>, Without<EnemyShip>)>,
 ) {
     for (projectile_entity, projectile_transform, projectile) in &projectiles {
         match projectile.faction {
@@ -321,17 +340,24 @@ pub(crate) fn resolve_projectile_hits(
                     commands.entity(projectile_entity).despawn();
                     if defeated {
                         commands.entity(enemy_entity).despawn();
+                    } else {
+                        commands.entity(enemy_entity).insert(DamageFlash {
+                            remaining: DAMAGE_FLASH_DURATION,
+                        });
                     }
                 }
             }
             ProjectileFaction::Enemy => {
                 if player
-                    .0
+                    .1
                     .translation
                     .distance_squared(projectile_transform.translation)
                     <= PLAYER_HIT_RADIUS * PLAYER_HIT_RADIUS
                 {
-                    player.1.0 = (player.1.0 - projectile.damage).max(0.0);
+                    player.2.0 = (player.2.0 - projectile.damage).max(0.0);
+                    commands.entity(player.0).insert(DamageFlash {
+                        remaining: DAMAGE_FLASH_DURATION,
+                    });
                     commands.entity(projectile_entity).despawn();
                 }
             }

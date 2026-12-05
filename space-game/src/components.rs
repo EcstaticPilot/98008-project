@@ -7,6 +7,20 @@ pub(crate) struct Player;
 pub(crate) struct Health(pub(crate) f32);
 
 #[derive(Component)]
+pub(crate) struct PlayerHealthBarFill;
+
+#[derive(Component)]
+pub(crate) struct EnemyHealthBar {
+    pub(crate) max_health: f32,
+    pub(crate) is_fill: bool,
+}
+
+#[derive(Component)]
+pub(crate) struct DamageFlash {
+    pub(crate) remaining: f32,
+}
+
+#[derive(Component)]
 pub(crate) struct PlayerDefeated;
 
 #[derive(Component)]
@@ -98,6 +112,9 @@ pub(crate) struct EnemyAssets {
     pub(crate) turret_barrel_mesh: Handle<Mesh>,
     pub(crate) turret_material: Handle<ColorMaterial>,
     pub(crate) turret_barrel_material: Handle<ColorMaterial>,
+    pub(crate) health_bar_mesh: Handle<Mesh>,
+    pub(crate) health_bar_background: Handle<ColorMaterial>,
+    pub(crate) health_bar_fill: Handle<ColorMaterial>,
     pub(crate) projectile_mesh: Handle<Mesh>,
     pub(crate) projectile_material: Handle<ColorMaterial>,
 }
@@ -108,3 +125,4 @@ pub(crate) struct Star;
 pub(crate) const STAR_COUNT: u32 = 400;
 pub(crate) const STAR_FIELD_HALF_SIZE: f32 = 2000.0;
 pub(crate) const SHIP_EXHAUST_OFFSET: f32 = 54.0;
+pub(crate) const PLAYER_MAX_HEALTH: f32 = 100.0;

@@ -50,6 +50,8 @@ fn main() {
                 enemy::aim_and_fire_enemy_turrets,
                 visuals::update_flames,
                 enemy::resolve_projectile_hits,
+                visuals::update_health_bars,
+                visuals::update_damage_flashes,
                 enemy::handle_player_defeat,
                 ship::follow_camera,
                 visuals::update_starfield,

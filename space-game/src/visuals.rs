@@ -1,9 +1,13 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    FlameAssets, FlameEmitter, FlameParticle, GameEntity, Player, STAR_FIELD_HALF_SIZE, Star,
-    Thrust, Velocity,
+    DamageFlash, EnemyHealthBar, EnemyShip, FlameAssets, FlameEmitter, FlameParticle, GameEntity,
+    Health, PLAYER_MAX_HEALTH, Player, PlayerHealthBarFill, STAR_FIELD_HALF_SIZE, Star, Thrust,
+    Velocity,
 };
+
+const ENEMY_HEALTH_BAR_WIDTH: f32 = 66.0;
+const DAMAGE_FLASH_COLOR: Color = Color::srgb(1.0, 0.22, 0.2);
 
 fn random_unit(state: &mut u64) -> f32 {
     if *state == 0 {
@@ -105,6 +109,63 @@ pub(crate) fn update_starfield(
             star.translation.y -= field_size;
         } else if relative_position.y < -STAR_FIELD_HALF_SIZE {
             star.translation.y += field_size;
+        }
+    }
+}
+
+pub(crate) fn update_health_bars(
+    player: Single<&Health, With<Player>>,
+    mut player_bar: Single<(&mut Node, &mut BackgroundColor), With<PlayerHealthBarFill>>,
+    enemies: Query<(&Transform, &Health), (With<EnemyShip>, Without<EnemyHealthBar>)>,
+    mut enemy_bars: Query<
+        (&ChildOf, &mut Transform, &mut Visibility, &EnemyHealthBar),
+        (With<EnemyHealthBar>, Without<EnemyShip>),
+    >,
+) {
+    let player_ratio = (player.0 / PLAYER_MAX_HEALTH).clamp(0.0, 1.0);
+    player_bar.0.width = percent(player_ratio * 100.0);
+    player_bar.1.0 = health_color(player_ratio);
+
+    for (parent, mut bar_transform, mut visibility, bar) in &mut enemy_bars {
+        let Ok((ship_transform, health)) = enemies.get(parent.0) else {
+            continue;
+        };
+        let ratio = (health.0 / bar.max_health).clamp(0.0, 1.0);
+        *visibility = if ratio < 1.0 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        bar_transform.rotation = ship_transform.rotation.inverse();
+        if bar.is_fill {
+            bar_transform.scale.x = ratio;
+            bar_transform.translation.x = -ENEMY_HEALTH_BAR_WIDTH * (1.0 - ratio) * 0.5;
+        }
+    }
+}
+
+fn health_color(ratio: f32) -> Color {
+    if ratio > 0.6 {
+        Color::srgb(0.2, 0.9, 0.42)
+    } else if ratio > 0.3 {
+        Color::srgb(1.0, 0.7, 0.18)
+    } else {
+        Color::srgb(1.0, 0.24, 0.2)
+    }
+}
+
+pub(crate) fn update_damage_flashes(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut ships: Query<(Entity, &mut Sprite, &mut DamageFlash)>,
+) {
+    for (entity, mut sprite, mut flash) in &mut ships {
+        flash.remaining -= time.delta_secs();
+        if flash.remaining <= 0.0 {
+            sprite.color = Color::WHITE;
+            commands.entity(entity).remove::<DamageFlash>();
+        } else {
+            sprite.color = DAMAGE_FLASH_COLOR;
         }
     }
 }

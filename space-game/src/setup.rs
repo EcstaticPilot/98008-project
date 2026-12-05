@@ -1,9 +1,9 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    EnemyAssets, FlameAssets, FlameEmitter, GameEntity, Health, Player, ProjectileAssets,
-    ProjectileWeapon, SHIP_EXHAUST_OFFSET, STAR_COUNT, STAR_FIELD_HALF_SIZE, Ship, Star, Thrust,
-    TurretHardpoint, Velocity,
+    EnemyAssets, FlameAssets, FlameEmitter, GameEntity, Health, PLAYER_MAX_HEALTH, Player,
+    PlayerHealthBarFill, ProjectileAssets, ProjectileWeapon, SHIP_EXHAUST_OFFSET, STAR_COUNT,
+    STAR_FIELD_HALF_SIZE, Ship, Star, Thrust, TurretHardpoint, Velocity,
 };
 
 pub(crate) fn setup(
@@ -12,7 +12,13 @@ pub(crate) fn setup(
     mut materials: ResMut<Assets<ColorMaterial>>,
     asset_server: Res<AssetServer>,
 ) {
-    commands.spawn(Camera2d);
+    commands.spawn((
+        Camera2d,
+        Projection::Orthographic(OrthographicProjection {
+            scale: crate::ship::DEFAULT_CAMERA_SCALE,
+            ..OrthographicProjection::default_2d()
+        }),
+    ));
 
     commands.insert_resource(FlameAssets {
         mesh: meshes.add(Rectangle::new(1.0, 1.0)),
@@ -32,6 +38,9 @@ pub(crate) fn setup(
         turret_barrel_mesh: meshes.add(Rectangle::new(15.0, 3.5)),
         turret_material: materials.add(Color::srgb(0.12, 0.2, 0.29)),
         turret_barrel_material: materials.add(Color::srgb(0.83, 0.27, 0.43)),
+        health_bar_mesh: meshes.add(Rectangle::new(66.0, 6.0)),
+        health_bar_background: materials.add(Color::srgb(0.12, 0.04, 0.08)),
+        health_bar_fill: materials.add(Color::srgb(0.2, 0.9, 0.42)),
         projectile_mesh: meshes.add(Rectangle::new(7.0, 14.0)),
         projectile_material: materials.add(Color::srgb(1.0, 0.3, 0.48)),
     });
@@ -46,6 +55,32 @@ pub(crate) fn spawn_game_world(
 ) {
     camera.translation.x = 0.0;
     camera.translation.y = 0.0;
+
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(24),
+                top: px(24),
+                width: px(280),
+                height: px(22),
+                padding: UiRect::all(px(3)),
+                ..default()
+            },
+            BackgroundColor(Color::srgb(0.05, 0.07, 0.1)),
+            GameEntity,
+        ))
+        .with_children(|parent| {
+            parent.spawn((
+                Node {
+                    width: percent(100),
+                    height: percent(100),
+                    ..default()
+                },
+                BackgroundColor(Color::srgb(0.2, 0.9, 0.42)),
+                PlayerHealthBarFill,
+            ));
+        });
 
     let star_mesh = meshes.add(Circle::new(1.0));
     let star_material = materials.add(Color::srgb(0.8, 0.9, 1.0));
@@ -73,7 +108,7 @@ pub(crate) fn spawn_game_world(
             ship_sprite,
             Ship,
             Player,
-            Health(100.0),
+            Health(PLAYER_MAX_HEALTH),
             Velocity(Vec3::ZERO),
             Thrust(0.0),
             FlameEmitter {
