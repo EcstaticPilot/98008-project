@@ -10,6 +10,9 @@ pub(crate) struct Health(pub(crate) f32);
 pub(crate) struct PlayerDefeated;
 
 #[derive(Component)]
+pub(crate) struct GameEntity;
+
+#[derive(Component)]
 pub(crate) struct EnemyShip {
     pub(crate) fire_cooldown: f32,
 }

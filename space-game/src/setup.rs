@@ -1,35 +1,16 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    EnemyAssets, FlameAssets, Health, Player, ProjectileAssets, ProjectileWeapon, STAR_COUNT,
-    STAR_FIELD_HALF_SIZE, Ship, Star, Thrust, TurretHardpoint, Velocity,
+    EnemyAssets, FlameAssets, GameEntity, Health, Player, ProjectileAssets, ProjectileWeapon,
+    STAR_COUNT, STAR_FIELD_HALF_SIZE, Ship, Star, Thrust, TurretHardpoint, Velocity,
 };
 
 pub(crate) fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
-    asset_server: Res<AssetServer>,
 ) {
     commands.spawn(Camera2d);
-
-    let star_mesh = meshes.add(Circle::new(1.0));
-    let star_material = materials.add(Color::srgb(0.8, 0.9, 1.0));
-    for index in 0..STAR_COUNT {
-        let mut seed = index + 1;
-        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        let x = (seed % 4001) as f32 - STAR_FIELD_HALF_SIZE;
-        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        let y = (seed % 4001) as f32 - STAR_FIELD_HALF_SIZE;
-        let size = 0.6 + (seed % 140) as f32 / 100.0;
-
-        commands.spawn((
-            Mesh2d(star_mesh.clone()),
-            MeshMaterial2d(star_material.clone()),
-            Transform::from_xyz(x, y, -1.0).with_scale(Vec3::splat(size)),
-            Star,
-        ));
-    }
 
     commands.insert_resource(FlameAssets {
         mesh: meshes.add(Rectangle::new(1.0, 1.0)),
@@ -53,6 +34,36 @@ pub(crate) fn setup(
         projectile_mesh: meshes.add(Rectangle::new(7.0, 14.0)),
         projectile_material: materials.add(Color::srgb(1.0, 0.3, 0.08)),
     });
+}
+
+pub(crate) fn spawn_game_world(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<ColorMaterial>>,
+    asset_server: Res<AssetServer>,
+    mut camera: Single<&mut Transform, With<Camera2d>>,
+) {
+    camera.translation.x = 0.0;
+    camera.translation.y = 0.0;
+
+    let star_mesh = meshes.add(Circle::new(1.0));
+    let star_material = materials.add(Color::srgb(0.8, 0.9, 1.0));
+    for index in 0..STAR_COUNT {
+        let mut seed = index + 1;
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let x = (seed % 4001) as f32 - STAR_FIELD_HALF_SIZE;
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let y = (seed % 4001) as f32 - STAR_FIELD_HALF_SIZE;
+        let size = 0.6 + (seed % 140) as f32 / 100.0;
+
+        commands.spawn((
+            Mesh2d(star_mesh.clone()),
+            MeshMaterial2d(star_material.clone()),
+            Transform::from_xyz(x, y, -1.0).with_scale(Vec3::splat(size)),
+            Star,
+            GameEntity,
+        ));
+    }
 
     let mut ship_sprite = Sprite::from_image(asset_server.load("ship.png"));
     ship_sprite.custom_size = Some(Vec2::new(64.0, 108.0));
@@ -64,6 +75,7 @@ pub(crate) fn setup(
             Health(100.0),
             Velocity(Vec3::ZERO),
             Thrust(0.0),
+            GameEntity,
         ))
         .id();
 
@@ -110,4 +122,10 @@ pub(crate) fn setup(
                 });
         }
     });
+}
+
+pub(crate) fn clear_game_world(mut commands: Commands, entities: Query<Entity, With<GameEntity>>) {
+    for entity in &entities {
+        commands.entity(entity).despawn();
+    }
 }

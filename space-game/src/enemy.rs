@@ -3,9 +3,10 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    EnemyAssets, EnemyShip, Health, Player, PlayerDefeated, Projectile, ProjectileFaction, Thrust,
-    Velocity,
+    EnemyAssets, EnemyShip, GameEntity, Health, Player, PlayerDefeated, Projectile,
+    ProjectileFaction, Thrust, Velocity,
 };
+use crate::screens::GameState;
 
 const ENEMY_SPAWN_INTERVAL: f32 = 4.0;
 const MAX_ACTIVE_ENEMIES: usize = 6;
@@ -76,6 +77,7 @@ pub(crate) fn spawn_enemies(
         },
         Health(ENEMY_HEALTH),
         Velocity(Vec3::ZERO),
+        GameEntity,
     ));
 }
 
@@ -130,6 +132,7 @@ pub(crate) fn update_enemies(
                 damage: ENEMY_PROJECTILE_DAMAGE,
             },
             Velocity(direction * ENEMY_PROJECTILE_SPEED),
+            GameEntity,
         ));
     }
 }
@@ -184,6 +187,7 @@ pub(crate) fn resolve_projectile_hits(
 /// Stops the player ship after its health reaches zero.
 pub(crate) fn handle_player_defeat(
     mut commands: Commands,
+    mut next_state: ResMut<NextState<GameState>>,
     mut player: Single<
         (
             Entity,
@@ -202,5 +206,6 @@ pub(crate) fn handle_player_defeat(
     player.2.0 = Vec3::ZERO;
     player.3.0 = 0.0;
     commands.entity(player.0).insert(PlayerDefeated);
+    next_state.set(GameState::GameOver);
     warn!("Player ship destroyed");
 }

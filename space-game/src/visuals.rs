@@ -1,8 +1,8 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    FlameAssets, FlameParticle, Player, SHIP_EXHAUST_OFFSET, STAR_FIELD_HALF_SIZE, Star, Thrust,
-    Velocity,
+    FlameAssets, FlameParticle, GameEntity, Player, SHIP_EXHAUST_OFFSET, STAR_FIELD_HALF_SIZE,
+    Star, Thrust, Velocity,
 };
 
 fn random_unit(state: &mut u64) -> f32 {
@@ -56,6 +56,7 @@ pub(crate) fn emit_flames(
                 .with_rotation(Quat::from_rotation_z(angle))
                 .with_scale(Vec3::new(size.x, size.y, 1.0)),
             Velocity(velocity),
+            GameEntity,
             FlameParticle {
                 age: 0.0,
                 lifetime,

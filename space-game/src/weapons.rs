@@ -1,8 +1,8 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    Player, PlayerDefeated, Projectile, ProjectileAssets, ProjectileFaction, ProjectileWeapon,
-    TurretHardpoint, Velocity,
+    GameEntity, Player, PlayerDefeated, Projectile, ProjectileAssets, ProjectileFaction,
+    ProjectileWeapon, TurretHardpoint, Velocity,
 };
 
 fn constrain_turret_angle(angle: f32, hardpoint: TurretHardpoint) -> f32 {
@@ -86,6 +86,7 @@ pub(crate) fn aim_and_fire_turrets(
                 faction: ProjectileFaction::Player,
                 damage: 20.0,
             },
+            GameEntity,
             Velocity(inherited_velocity + direction * 500.0),
             Transform::from_translation(muzzle_position).with_rotation(projectile_rotation),
         ));
