@@ -15,8 +15,9 @@ are shown on the left side of the HUD.
 
 Choose a laser or homing-missile loadout from the title screen before each run.
 All three player turrets use the selected weapon. Missiles only lock onto an
-enemy within the configured lock range when the cursor is aimed within 100 world
-units of it; an acquired missile continues tracking its specific target.
+enemy within the 3,000-unit default lock range when the cursor is aimed within
+about 10 degrees of it (or within 100 world units). Missiles still launch in the
+aimed direction without a lock, and track their specific target when locked.
 ## Run
 
 Install a stable Rust toolchain and the graphics drivers required by Bevy, then
@@ -61,7 +62,7 @@ placed at least 3,000 world units apart. Each enemy stage specifies the elapsed
 run time, enemy spawn interval, and maximum active enemies. Stages must be
 ordered and the first stage must start at zero. Invalid files are reported
 before the game window opens. Homing missile lock range is separately
-configurable.
+configurable through `homing_missile_lock_range`.
 
 ## Development
 

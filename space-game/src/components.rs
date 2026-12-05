@@ -311,8 +311,8 @@ pub(crate) struct HomingMissileWeapon {
 /// Guidance parameters for an active homing missile.
 #[derive(Component)]
 pub(crate) struct HomingMissile {
-    /// Enemy entity acquired when this missile was fired.
-    pub(crate) target: Entity,
+    /// Enemy entity acquired at launch, if the player aimed within lock range.
+    pub(crate) target: Option<Entity>,
     /// Target flight speed in world units per second.
     pub(crate) speed: f32,
     /// Maximum steering rate in radians per second.

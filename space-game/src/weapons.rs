@@ -10,6 +10,7 @@ use crate::config::GameConfig;
 use crate::upgrades::PlayerUpgradeEffects;
 
 const MISSILE_AIM_TOLERANCE: f32 = 100.0;
+const MISSILE_AIM_CONE_MIN_DOT: f32 = 0.985;
 
 /// Restricts each side turret to its half-plane and leaves the top turret free.
 fn constrain_turret_angle(angle: f32, hardpoint: TurretHardpoint) -> f32 {
@@ -195,7 +196,7 @@ pub(crate) fn aim_and_fire_laser_turrets(
     }
 }
 
-/// Fires homing missiles only when the cursor is aimed at an enemy in lock range.
+/// Fires missiles toward the cursor, homing only when an aimed target is in lock range.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(crate) fn aim_and_fire_homing_missiles(
     keyboard_input: Res<ButtonInput<KeyCode>>,
@@ -240,9 +241,6 @@ pub(crate) fn aim_and_fire_homing_missiles(
         if weapon.cooldown > 0.0 {
             continue;
         }
-        let Some(target) = locked_target else {
-            continue;
-        };
         let upgrade_multiplier = 1.0 + upgrades.fire_rate_bonus;
         weapon.cooldown = config.homing_missile_fire_interval_seconds / upgrade_multiplier;
 
@@ -261,7 +259,7 @@ pub(crate) fn aim_and_fire_homing_missiles(
                 origin: muzzle_position.truncate(),
             },
             HomingMissile {
-                target,
+                target: locked_target,
                 speed: velocity.length(),
                 turn_rate: config.homing_missile_turn_rate,
             },
@@ -284,7 +282,10 @@ pub(crate) fn guide_homing_missiles(
 ) {
     let delta = time.delta_secs();
     for (mut transform, mut velocity, missile) in &mut missiles {
-        let Ok(target) = enemies.get(missile.target) else {
+        let Some(target_entity) = missile.target else {
+            continue;
+        };
+        let Ok(target) = enemies.get(target_entity) else {
             continue;
         };
         let new_velocity = homing_velocity(
@@ -306,13 +307,17 @@ fn missile_target_under_cursor(
     max_lock_range: f32,
 ) -> Option<Entity> {
     let cursor_target = cursor_target?;
+    let cursor_direction = (cursor_target - player_position).normalize_or_zero();
     let max_range_squared = max_lock_range * max_lock_range;
     let aim_tolerance_squared = MISSILE_AIM_TOLERANCE * MISSILE_AIM_TOLERANCE;
 
     enemies
         .filter(|(_, position)| {
-            position.distance_squared(player_position) <= max_range_squared
-                && position.distance_squared(cursor_target) <= aim_tolerance_squared
+            let target_direction = (*position - player_position).normalize_or_zero();
+            let is_aimed_at = position.distance_squared(cursor_target) <= aim_tolerance_squared
+                || (cursor_direction.length_squared() > 0.0
+                    && cursor_direction.dot(target_direction) >= MISSILE_AIM_CONE_MIN_DOT);
+            position.distance_squared(player_position) <= max_range_squared && is_aimed_at
         })
         .min_by(|(_, left), (_, right)| {
             left.distance_squared(cursor_target)
@@ -363,7 +368,8 @@ fn projectile_exceeded_range(position: Vec2, origin: Vec2, max_range: f32) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::components::EnemyAttackStyle;
+    use crate::components::{EnemyAttackStyle, ProjectileAssets, TurretHardpoint};
+    use crate::upgrades::PlayerUpgradeEffects;
     use std::time::Duration;
 
     #[test]
@@ -430,7 +436,7 @@ mod tests {
             .world_mut()
             .spawn((
                 HomingMissile {
-                    target,
+                    target: Some(target),
                     speed: 320.0,
                     turn_rate: 1.0,
                 },
@@ -461,14 +467,14 @@ mod tests {
         assert_eq!(
             missile_target_under_cursor(
                 Vec2::ZERO,
-                Some(Vec2::new(700.0, 0.0)),
+                Some(Vec2::new(1000.0, 0.0)),
                 [
-                    (aimed_target, Vec2::new(750.0, 0.0)),
-                    (out_of_range_target, Vec2::new(1100.0, 0.0)),
-                    (outside_aim_tolerance, Vec2::new(700.0, 101.0)),
+                    (aimed_target, Vec2::new(2000.0, 0.0)),
+                    (out_of_range_target, Vec2::new(3100.0, 0.0)),
+                    (outside_aim_tolerance, Vec2::new(1500.0, 400.0)),
                 ]
                 .into_iter(),
-                1000.0,
+                3000.0,
             ),
             Some(aimed_target)
         );
@@ -476,19 +482,95 @@ mod tests {
             missile_target_under_cursor(
                 Vec2::ZERO,
                 None,
-                [(aimed_target, Vec2::new(750.0, 0.0))].into_iter(),
-                1000.0,
+                [(aimed_target, Vec2::new(2000.0, 0.0))].into_iter(),
+                3000.0,
             ),
             None
         );
         assert_eq!(
             missile_target_under_cursor(
                 Vec2::ZERO,
-                Some(Vec2::new(1100.0, 0.0)),
-                [(out_of_range_target, Vec2::new(1100.0, 0.0))].into_iter(),
-                1000.0,
+                Some(Vec2::new(3100.0, 0.0)),
+                [(out_of_range_target, Vec2::new(3100.0, 0.0))].into_iter(),
+                3000.0,
             ),
             None
+        );
+    }
+
+    #[test]
+    fn missile_launcher_fires_unguided_when_no_target_is_locked() {
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(ButtonInput::<KeyCode>::default());
+        app.insert_resource(GameConfig::default());
+        app.insert_resource(PlayerUpgradeEffects::default());
+        app.insert_resource(ProjectileAssets {
+            mesh: Handle::default(),
+            material: Handle::default(),
+            laser_mesh: Handle::default(),
+            laser_material: Handle::default(),
+            missile_mesh: Handle::default(),
+            missile_material: Handle::default(),
+        });
+        app.add_systems(Update, aim_and_fire_homing_missiles);
+
+        app.world_mut().spawn(Window::default());
+        app.world_mut().spawn(Camera2d);
+        app.world_mut()
+            .spawn((Player, Transform::default(), Velocity(Vec3::ZERO)));
+        app.world_mut().spawn((
+            Transform::default(),
+            TurretHardpoint::Top,
+            HomingMissileWeapon { cooldown: 0.0 },
+        ));
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyF);
+
+        app.update();
+
+        let missile_entities: Vec<_> = app
+            .world_mut()
+            .query_filtered::<Entity, With<HomingMissile>>()
+            .iter(app.world())
+            .collect();
+        assert_eq!(missile_entities.len(), 1);
+        assert!(
+            app.world()
+                .get::<HomingMissile>(missile_entities[0])
+                .unwrap()
+                .target
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn unguided_missile_keeps_its_launch_direction() {
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.add_systems(Update, guide_homing_missiles);
+        let missile = app
+            .world_mut()
+            .spawn((
+                HomingMissile {
+                    target: None,
+                    speed: 320.0,
+                    turn_rate: 1.0,
+                },
+                Transform::default(),
+                Velocity(Vec3::X * 320.0),
+            ))
+            .id();
+
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_secs(1));
+        app.update();
+
+        assert_eq!(
+            app.world().get::<Velocity>(missile).unwrap().0,
+            Vec3::X * 320.0
         );
     }
 

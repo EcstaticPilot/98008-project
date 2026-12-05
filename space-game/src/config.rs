@@ -130,7 +130,7 @@ impl Default for GameConfig {
             homing_missile_damage: 45.0,
             homing_missile_speed: 320.0,
             homing_missile_turn_rate: 2.4,
-            homing_missile_lock_range: 1500.0,
+            homing_missile_lock_range: 3000.0,
             homing_missile_fire_interval_seconds: 2.0,
             enemy_projectile_speed: 360.0,
             enemy_projectile_damage: 12.0,
@@ -382,6 +382,6 @@ mod tests {
         assert_eq!(config.projectile_max_range, 3000.0);
         assert_eq!(config.laser_projectile_speed, 1000.0);
         assert_eq!(config.homing_missile_fire_interval_seconds, 2.0);
-        assert_eq!(config.homing_missile_lock_range, 1500.0);
+        assert_eq!(config.homing_missile_lock_range, 3000.0);
     }
 }
