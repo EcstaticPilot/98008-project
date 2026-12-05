@@ -1,8 +1,8 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    FlameAssets, Player, ProjectileAssets, ProjectileWeapon, STAR_COUNT, STAR_FIELD_HALF_SIZE,
-    Ship, Star, Thrust, TurretHardpoint, Velocity,
+    EnemyAssets, FlameAssets, Health, Player, ProjectileAssets, ProjectileWeapon, STAR_COUNT,
+    STAR_FIELD_HALF_SIZE, Ship, Star, Thrust, TurretHardpoint, Velocity,
 };
 
 pub(crate) fn setup(
@@ -43,11 +43,28 @@ pub(crate) fn setup(
         mesh: meshes.add(Rectangle::new(6.0, 18.0)),
         material: materials.add(Color::srgb(0.25, 0.95, 1.0)),
     });
+    commands.insert_resource(EnemyAssets {
+        ship_mesh: meshes.add(Triangle2d::new(
+            Vec2::new(0.0, 28.0),
+            Vec2::new(-20.0, -18.0),
+            Vec2::new(20.0, -18.0),
+        )),
+        ship_material: materials.add(Color::srgb(0.9, 0.16, 0.2)),
+        projectile_mesh: meshes.add(Rectangle::new(7.0, 14.0)),
+        projectile_material: materials.add(Color::srgb(1.0, 0.3, 0.08)),
+    });
 
     let mut ship_sprite = Sprite::from_image(asset_server.load("ship.png"));
     ship_sprite.custom_size = Some(Vec2::new(64.0, 108.0));
     let ship_entity = commands
-        .spawn((ship_sprite, Ship, Player, Velocity(Vec3::ZERO), Thrust(0.0)))
+        .spawn((
+            ship_sprite,
+            Ship,
+            Player,
+            Health(100.0),
+            Velocity(Vec3::ZERO),
+            Thrust(0.0),
+        ))
         .id();
 
     let mount_mesh = meshes.add(Circle::new(7.0));

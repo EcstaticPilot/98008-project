@@ -1,6 +1,7 @@
 use bevy::{asset::AssetPlugin, prelude::*};
 
 mod components;
+mod enemy;
 mod setup;
 mod ship;
 mod visuals;
@@ -19,8 +20,12 @@ fn main() {
                 ship::steer_ship,
                 visuals::emit_flames,
                 weapons::aim_and_fire_turrets,
+                enemy::spawn_enemies,
+                enemy::update_enemies,
                 ship::move_ships,
                 visuals::update_flames,
+                enemy::resolve_projectile_hits,
+                enemy::handle_player_defeat,
                 ship::follow_camera,
                 visuals::update_starfield,
                 weapons::remove_distant_projectiles,

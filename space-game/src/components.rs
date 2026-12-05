@@ -3,6 +3,23 @@ use bevy::prelude::*;
 #[derive(Component)]
 pub(crate) struct Player;
 
+#[derive(Component)]
+pub(crate) struct Health(pub(crate) f32);
+
+#[derive(Component)]
+pub(crate) struct PlayerDefeated;
+
+#[derive(Component)]
+pub(crate) struct EnemyShip {
+    pub(crate) fire_cooldown: f32,
+}
+
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ProjectileFaction {
+    Player,
+    Enemy,
+}
+
 #[derive(Component, Clone, Copy)]
 pub(crate) enum TurretHardpoint {
     Left,
@@ -33,7 +50,10 @@ pub(crate) struct FlameAssets {
 }
 
 #[derive(Component)]
-pub(crate) struct Projectile;
+pub(crate) struct Projectile {
+    pub(crate) faction: ProjectileFaction,
+    pub(crate) damage: f32,
+}
 
 // Future weapon types can use their own components and firing systems; only projectiles are implemented for now.
 #[derive(Component)]
@@ -45,6 +65,14 @@ pub(crate) struct ProjectileWeapon {
 pub(crate) struct ProjectileAssets {
     pub(crate) mesh: Handle<Mesh>,
     pub(crate) material: Handle<ColorMaterial>,
+}
+
+#[derive(Resource)]
+pub(crate) struct EnemyAssets {
+    pub(crate) ship_mesh: Handle<Mesh>,
+    pub(crate) ship_material: Handle<ColorMaterial>,
+    pub(crate) projectile_mesh: Handle<Mesh>,
+    pub(crate) projectile_material: Handle<ColorMaterial>,
 }
 
 #[derive(Component)]

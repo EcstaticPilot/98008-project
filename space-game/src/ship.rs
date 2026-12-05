@@ -1,11 +1,23 @@
 use bevy::{math::EulerRot::ZXY, prelude::*};
 
-use crate::components::{Player, Thrust, Velocity};
+use crate::components::{Player, PlayerDefeated, Thrust, Velocity};
 
 pub(crate) fn steer_ship(
     keyboard_input: Res<ButtonInput<KeyCode>>,
-    mut ship_transform: Single<(&Transform, &mut Velocity, &mut Thrust), With<Player>>,
+    mut ship_transform: Single<
+        (
+            &Transform,
+            &mut Velocity,
+            &mut Thrust,
+            Option<&PlayerDefeated>,
+        ),
+        With<Player>,
+    >,
 ) {
+    if ship_transform.3.is_some() {
+        return;
+    }
+
     let mut direction_x = 0.0;
     let mut direction_y = 0.0;
     if keyboard_input.pressed(KeyCode::KeyW) {

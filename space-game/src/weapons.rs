@@ -1,7 +1,8 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    Player, Projectile, ProjectileAssets, ProjectileWeapon, TurretHardpoint, Velocity,
+    Player, PlayerDefeated, Projectile, ProjectileAssets, ProjectileFaction, ProjectileWeapon,
+    TurretHardpoint, Velocity,
 };
 
 fn constrain_turret_angle(angle: f32, hardpoint: TurretHardpoint) -> f32 {
@@ -30,7 +31,10 @@ pub(crate) fn aim_and_fire_turrets(
     time: Res<Time>,
     window: Single<&Window>,
     camera: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
-    player: Single<(&Transform, &Velocity), (With<Player>, Without<TurretHardpoint>)>,
+    player: Single<
+        (&Transform, &Velocity, Option<&PlayerDefeated>),
+        (With<Player>, Without<TurretHardpoint>),
+    >,
     mut turrets: Query<(&mut Transform, &TurretHardpoint, &mut ProjectileWeapon), Without<Player>>,
     projectile_assets: Res<ProjectileAssets>,
 ) {
@@ -42,6 +46,11 @@ pub(crate) fn aim_and_fire_turrets(
     });
 
     for (mut transform, hardpoint, mut weapon) in &mut turrets {
+        if player.2.is_some() {
+            weapon.cooldown = 0.0;
+            continue;
+        }
+
         if let Some(target) = cursor_target {
             let target_local =
                 player.0.rotation.inverse() * (target.extend(0.0) - player.0.translation);
@@ -73,7 +82,10 @@ pub(crate) fn aim_and_fire_turrets(
         commands.spawn((
             Mesh2d(projectile_assets.mesh.clone()),
             MeshMaterial2d(projectile_assets.material.clone()),
-            Projectile,
+            Projectile {
+                faction: ProjectileFaction::Player,
+                damage: 20.0,
+            },
             Velocity(inherited_velocity + direction * 500.0),
             Transform::from_translation(muzzle_position).with_rotation(projectile_rotation),
         ));
