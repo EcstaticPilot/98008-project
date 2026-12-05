@@ -50,6 +50,81 @@ fn random_attack_style(value: f32) -> EnemyAttackStyle {
     }
 }
 
+/// Spawns a fully equipped enemy at the supplied world position.
+pub(crate) fn spawn_enemy_at(
+    commands: &mut Commands<'_, '_>,
+    assets: &EnemyAssets,
+    position: Vec3,
+    random_state: &mut u64,
+) -> Entity {
+    let attack_style = random_attack_style(random_unit(random_state));
+    let flyby_side = if random_unit(random_state) < 0.5 {
+        -1.0
+    } else {
+        1.0
+    };
+    let mut sprite = Sprite::from_image(assets.ship_image.clone());
+    sprite.custom_size = Some(Vec2::new(72.0, 108.0));
+
+    commands
+        .spawn((
+            sprite,
+            Transform::from_translation(position),
+            EnemyShip {
+                attack_style,
+                flyby_side,
+                flyby_passing: false,
+            },
+            Health(ENEMY_HEALTH),
+            Velocity(Vec3::ZERO),
+            Thrust(0.0),
+            FlameEmitter {
+                exhaust_offset: 49.0,
+                spawn_accumulator: 0.0,
+            },
+            GameEntity,
+        ))
+        .with_children(|parent| {
+            for side in [-1.0, 1.0] {
+                parent
+                    .spawn((
+                        Mesh2d(assets.turret_mesh.clone()),
+                        MeshMaterial2d(assets.turret_material.clone()),
+                        Transform::from_xyz(side * 17.0, 10.0, 1.0),
+                        EnemyTurret {
+                            side,
+                            fire_cooldown: random_range(random_state, 0.2, 0.8),
+                        },
+                    ))
+                    .with_children(|turret| {
+                        turret.spawn((
+                            Mesh2d(assets.turret_barrel_mesh.clone()),
+                            MeshMaterial2d(assets.turret_barrel_material.clone()),
+                            Transform::from_xyz(7.0, 0.0, 0.1),
+                        ));
+                    });
+            }
+
+            for is_fill in [false, true] {
+                parent.spawn((
+                    Mesh2d(assets.health_bar_mesh.clone()),
+                    MeshMaterial2d(if is_fill {
+                        assets.health_bar_fill.clone()
+                    } else {
+                        assets.health_bar_background.clone()
+                    }),
+                    Transform::from_xyz(0.0, 66.0, 2.0),
+                    Visibility::Hidden,
+                    EnemyHealthBar {
+                        max_health: ENEMY_HEALTH,
+                        is_fill,
+                    },
+                ));
+            }
+        })
+        .id()
+}
+
 /// Adds enemies around the camera's view using the active difficulty stage.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn spawn_enemies(
@@ -88,71 +163,7 @@ pub(crate) fn spawn_enemies(
         ENEMY_SPAWN_MAX_DISTANCE,
     );
     let position = player.0.translation + Vec3::new(angle.cos(), angle.sin(), 0.0) * distance;
-    let attack_style = random_attack_style(random_unit(&mut random_state));
-    let flyby_side = if random_unit(&mut random_state) < 0.5 {
-        -1.0
-    } else {
-        1.0
-    };
-
-    let mut sprite = Sprite::from_image(assets.ship_image.clone());
-    sprite.custom_size = Some(Vec2::new(72.0, 108.0));
-    commands
-        .spawn((
-            sprite,
-            Transform::from_translation(position),
-            EnemyShip {
-                attack_style,
-                flyby_side,
-                flyby_passing: false,
-            },
-            Health(ENEMY_HEALTH),
-            Velocity(Vec3::ZERO),
-            Thrust(0.0),
-            FlameEmitter {
-                exhaust_offset: 49.0,
-                spawn_accumulator: 0.0,
-            },
-            GameEntity,
-        ))
-        .with_children(|parent| {
-            for side in [-1.0, 1.0] {
-                parent
-                    .spawn((
-                        Mesh2d(assets.turret_mesh.clone()),
-                        MeshMaterial2d(assets.turret_material.clone()),
-                        Transform::from_xyz(side * 17.0, 10.0, 1.0),
-                        EnemyTurret {
-                            side,
-                            fire_cooldown: random_range(&mut random_state, 0.2, 0.8),
-                        },
-                    ))
-                    .with_children(|turret| {
-                        turret.spawn((
-                            Mesh2d(assets.turret_barrel_mesh.clone()),
-                            MeshMaterial2d(assets.turret_barrel_material.clone()),
-                            Transform::from_xyz(7.0, 0.0, 0.1),
-                        ));
-                    });
-            }
-
-            for is_fill in [false, true] {
-                parent.spawn((
-                    Mesh2d(assets.health_bar_mesh.clone()),
-                    MeshMaterial2d(if is_fill {
-                        assets.health_bar_fill.clone()
-                    } else {
-                        assets.health_bar_background.clone()
-                    }),
-                    Transform::from_xyz(0.0, 66.0, 2.0),
-                    Visibility::Hidden,
-                    EnemyHealthBar {
-                        max_health: ENEMY_HEALTH,
-                        is_fill,
-                    },
-                ));
-            }
-        });
+    spawn_enemy_at(&mut commands, &assets, position, &mut random_state);
 }
 
 /// Computes the desired movement direction for an enemy's current strategy.

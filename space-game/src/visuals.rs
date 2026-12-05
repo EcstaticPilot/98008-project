@@ -3,10 +3,10 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    DamageFlash, EnemyHealthBar, EnemyMapDot, EnemyShip, FlameAssets, FlameEmitter, FlameParticle,
-    GameEntity, Health, MINIMAP_DOT_SIZE, MINIMAP_MAX_RANGE, MINIMAP_MIN_RANGE, MINIMAP_SIZE,
-    MinimapRoot, MinimapState, PLAYER_MAX_HEALTH, Player, PlayerHealthBarFill,
-    STAR_FIELD_HALF_SIZE, Star, Thrust, Velocity,
+    CaptureCrate, CrateMapArrow, CrateMapDot, DamageFlash, EnemyHealthBar, EnemyMapDot, EnemyShip,
+    FlameAssets, FlameEmitter, FlameParticle, GameEntity, Health, MINIMAP_DOT_SIZE,
+    MINIMAP_MAX_RANGE, MINIMAP_MIN_RANGE, MINIMAP_SIZE, MinimapRoot, MinimapState,
+    PLAYER_MAX_HEALTH, Player, PlayerHealthBarFill, STAR_FIELD_HALF_SIZE, Star, Thrust, Velocity,
 };
 
 const ENEMY_HEALTH_BAR_WIDTH: f32 = 66.0;
@@ -166,7 +166,31 @@ pub(crate) fn update_minimap(
     time: Res<Time>,
     player: Single<&Transform, With<Player>>,
     enemies: Query<(Entity, &Transform), With<EnemyShip>>,
-    mut dots: Query<(Entity, &EnemyMapDot, &mut Node)>,
+    crates: Query<(Entity, &Transform), With<CaptureCrate>>,
+    mut enemy_dots: Query<
+        (Entity, &EnemyMapDot, &mut Node),
+        (
+            With<EnemyMapDot>,
+            Without<CrateMapDot>,
+            Without<CrateMapArrow>,
+        ),
+    >,
+    mut crate_dots: Query<
+        (Entity, &CrateMapDot, &mut Node),
+        (
+            With<CrateMapDot>,
+            Without<EnemyMapDot>,
+            Without<CrateMapArrow>,
+        ),
+    >,
+    mut crate_arrows: Query<
+        (&mut Node, &mut Text),
+        (
+            With<CrateMapArrow>,
+            Without<EnemyMapDot>,
+            Without<CrateMapDot>,
+        ),
+    >,
     minimap: Single<Entity, With<MinimapRoot>>,
     mut state: ResMut<MinimapState>,
 ) {
@@ -179,11 +203,19 @@ pub(crate) fn update_minimap(
         .iter()
         .map(|(entity, transform)| (entity, transform.translation.truncate()))
         .collect();
+    let crate_positions: Vec<_> = crates
+        .iter()
+        .map(|(entity, transform)| (entity, transform.translation.truncate()))
+        .collect();
     let farthest_enemy = enemy_positions
         .iter()
         .map(|(_, position)| position.distance(player_position))
         .fold(0.0_f32, f32::max);
-    state.range = minimap_range(farthest_enemy);
+    let farthest_crate = crate_positions
+        .iter()
+        .map(|(_, position)| position.distance(player_position))
+        .fold(0.0_f32, f32::max);
+    state.range = minimap_range(farthest_enemy.max(farthest_crate));
     for (enemy, position) in &enemy_positions {
         if enemy_is_too_far(position.distance(player_position), state.range) {
             commands.entity(*enemy).despawn();
@@ -191,7 +223,7 @@ pub(crate) fn update_minimap(
     }
 
     let mut tracked_enemies = Vec::new();
-    for (dot_entity, dot, mut node) in &mut dots {
+    for (dot_entity, dot, mut node) in &mut enemy_dots {
         let Some((_, position)) = enemy_positions
             .iter()
             .find(|(enemy, _)| *enemy == dot.enemy)
@@ -233,6 +265,66 @@ pub(crate) fn update_minimap(
             ChildOf(*minimap),
         ));
     }
+
+    let mut tracked_crates = Vec::new();
+    for (dot_entity, dot, mut node) in &mut crate_dots {
+        let Some((_, position)) = crate_positions
+            .iter()
+            .find(|(crate_entity, _)| *crate_entity == dot.crate_entity)
+        else {
+            commands.entity(dot_entity).despawn();
+            continue;
+        };
+        let relative_position = *position - player_position;
+        let dot_position = minimap_dot_position_clamped(relative_position, state.range);
+        node.left = px(dot_position.x);
+        node.top = px(dot_position.y);
+        tracked_crates.push(dot.crate_entity);
+    }
+
+    for (crate_entity, position) in &crate_positions {
+        if tracked_crates.contains(crate_entity) {
+            continue;
+        }
+
+        let dot_position = minimap_dot_position_clamped(*position - player_position, state.range);
+        commands.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(dot_position.x),
+                top: px(dot_position.y),
+                width: px(MINIMAP_DOT_SIZE),
+                height: px(MINIMAP_DOT_SIZE),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BackgroundColor(Color::srgb(1.0, 0.78, 0.2)),
+            CrateMapDot {
+                crate_entity: *crate_entity,
+            },
+            GameEntity,
+            ChildOf(*minimap),
+        ));
+    }
+
+    let nearest_crate = crate_positions.iter().min_by(|(_, left), (_, right)| {
+        left.distance_squared(player_position)
+            .total_cmp(&right.distance_squared(player_position))
+    });
+    for (mut node, mut text) in &mut crate_arrows {
+        if let Some((_, position)) = nearest_crate {
+            let relative_position = *position - player_position;
+            let (arrow_position, glyph) = minimap_arrow_position(relative_position, state.range);
+            node.display = Display::Flex;
+            node.left = px(arrow_position.x);
+            node.top = px(arrow_position.y);
+            if text.0 != glyph {
+                text.0 = glyph.to_owned();
+            }
+        } else {
+            node.display = Display::None;
+        }
+    }
 }
 
 /// Chooses a bounded minimap radius with padding around the farthest enemy.
@@ -268,6 +360,33 @@ fn minimap_dot_position(relative_position: Vec2, range: f32) -> Vec2 {
         center + relative_position.x / range * edge - MINIMAP_DOT_SIZE * 0.5,
         center - relative_position.y / range * edge - MINIMAP_DOT_SIZE * 0.5,
     )
+}
+
+/// Keeps crate markers within the minimap even when a crate is beyond its radius.
+fn minimap_dot_position_clamped(relative_position: Vec2, range: f32) -> Vec2 {
+    minimap_dot_position(relative_position.clamp_length_max(range), range)
+}
+
+/// Places a small directional arrow beside the nearest crate's minimap marker.
+fn minimap_arrow_position(relative_position: Vec2, range: f32) -> (Vec2, &'static str) {
+    let marker = minimap_dot_position_clamped(relative_position, range)
+        + Vec2::splat(MINIMAP_DOT_SIZE * 0.5);
+    let screen_direction = Vec2::new(relative_position.x, -relative_position.y).normalize_or_zero();
+    let arrow_center =
+        (marker - screen_direction * 12.0).clamp(Vec2::splat(8.0), Vec2::splat(MINIMAP_SIZE - 8.0));
+    let angle = screen_direction.y.atan2(screen_direction.x);
+    let direction_index = ((angle / std::f32::consts::FRAC_PI_4).round() as i32).rem_euclid(8);
+    let glyph = match direction_index {
+        0 => "→",
+        1 => "↘",
+        2 => "↓",
+        3 => "↙",
+        4 => "←",
+        5 => "↖",
+        6 => "↑",
+        _ => "↗",
+    };
+    (arrow_center - Vec2::splat(8.0), glyph)
 }
 
 /// Clamps current health to a normalized fraction of the maximum.
@@ -409,6 +528,50 @@ mod tests {
             app.world().resource::<MinimapState>().range,
             MINIMAP_MAX_RANGE
         );
+    }
+
+    #[test]
+    fn minimap_marks_crates_and_points_to_the_nearest_one() {
+        let (mut app, _) = minimap_test_app(Vec3::new(100.0, 0.0, 0.0));
+        app.world_mut().spawn((
+            CaptureCrate {
+                progress: 0.0,
+                enemy_spawn_timer: 2.5,
+                is_capturing: false,
+                opened: false,
+                cleanup_timer: 2.0,
+            },
+            Transform::from_xyz(0.0, 800.0, 0.0),
+        ));
+        app.world_mut().spawn((
+            CaptureCrate {
+                progress: 0.0,
+                enemy_spawn_timer: 2.5,
+                is_capturing: false,
+                opened: false,
+                cleanup_timer: 2.0,
+            },
+            Transform::from_xyz(0.0, 2300.0, 0.0),
+        ));
+        let arrow = app
+            .world_mut()
+            .spawn((Node::default(), Text::new("→"), CrateMapArrow))
+            .id();
+
+        app.update();
+
+        assert_eq!(
+            app.world().resource::<MinimapState>().range,
+            MINIMAP_MAX_RANGE
+        );
+        assert_eq!(app.world().get::<Text>(arrow).unwrap().0, "↑");
+        assert_eq!(
+            app.world().get::<Node>(arrow).unwrap().display,
+            Display::Flex
+        );
+        let world = app.world_mut();
+        let mut crate_dots = world.query::<&CrateMapDot>();
+        assert_eq!(crate_dots.iter(world).count(), 2);
     }
 
     #[test]

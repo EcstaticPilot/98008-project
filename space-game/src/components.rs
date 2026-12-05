@@ -41,6 +41,17 @@ pub(crate) struct EnemyMapDot {
     pub(crate) enemy: Entity,
 }
 
+/// Associates a minimap dot with the crate entity it represents.
+#[derive(Component)]
+pub(crate) struct CrateMapDot {
+    /// Crate currently represented by this dot.
+    pub(crate) crate_entity: Entity,
+}
+
+/// Marks the directional indicator for the nearest minimap crate.
+#[derive(Component)]
+pub(crate) struct CrateMapArrow;
+
 /// Cached minimap range and its one-second refresh timer.
 #[derive(Default, Resource)]
 pub(crate) struct MinimapState {
@@ -50,6 +61,46 @@ pub(crate) struct MinimapState {
     pub(crate) range: f32,
     /// Whether the minimap has completed its initial update.
     pub(crate) initialized: bool,
+}
+
+/// Progress and timed lifecycle state for a capturable supply crate.
+#[derive(Component)]
+pub(crate) struct CaptureCrate {
+    /// Capture progress from zero to one.
+    pub(crate) progress: f32,
+    /// Seconds until another enemy arrives during capture.
+    pub(crate) enemy_spawn_timer: f32,
+    /// Whether the player is currently inside this crate's capture radius.
+    pub(crate) is_capturing: bool,
+    /// Whether this crate has finished opening.
+    pub(crate) opened: bool,
+    /// Seconds remaining before an opened crate is removed.
+    pub(crate) cleanup_timer: f32,
+}
+
+/// Identifies the world-space percentage label attached to a crate.
+#[derive(Component)]
+pub(crate) struct CrateProgressLabel;
+
+/// Marks enemies spawned to defend a crate while it is being captured.
+#[derive(Component)]
+pub(crate) struct CrateDefender;
+
+/// Shared meshes and materials for crate capture areas and crate markers.
+#[derive(Resource)]
+pub(crate) struct CrateAssets {
+    /// Translucent circle showing the capture radius.
+    pub(crate) capture_area_mesh: Handle<Mesh>,
+    /// Light-green material for the capture area.
+    pub(crate) capture_area_material: Handle<ColorMaterial>,
+    /// Outer mesh for the crate's central epicenter.
+    pub(crate) epicenter_mesh: Handle<Mesh>,
+    /// Outer material for the crate's central epicenter.
+    pub(crate) epicenter_material: Handle<ColorMaterial>,
+    /// Small central mesh identifying the crate itself.
+    pub(crate) core_mesh: Handle<Mesh>,
+    /// Gold material for the crate's central core.
+    pub(crate) core_material: Handle<ColorMaterial>,
 }
 
 /// Marks one part of an enemy's hidden-until-damaged health bar.

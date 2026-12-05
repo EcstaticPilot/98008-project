@@ -2,8 +2,11 @@
 
 A Rust and Bevy 2D space-combat game. Fly with thrust-based movement, aim the
 ship's projectile turrets with the mouse, and fight enemy ships. A bottom-right
-minimap marks nearby enemies, adjusts its range over time, and removes enemies
-that travel beyond twice its current range.
+minimap marks nearby enemies and supply crates, points toward the nearest crate,
+adjusts its range over time, and removes enemies that travel beyond twice its
+current range. Hold position inside a crate's green capture circle to open it;
+enemies arrive while it is being captured, and progress slowly decays after
+leaving the circle. Upgrade rewards are reserved for a future implementation.
 ## Run
 
 Install a stable Rust toolchain and the graphics drivers required by Bevy, then
@@ -31,6 +34,7 @@ available command-line options.
 - Mouse: aim the turrets
 - Hold `F`: fire projectiles
 - `R`: restart after game over
+- Stay inside a green crate circle to build its capture percentage and open it
 
 ## Configuration
 
@@ -52,8 +56,8 @@ cargo doc --manifest-path space-game/Cargo.toml --document-private-items --no-de
 The source is organized by game systems: shared components, configuration,
 enemy AI and combat, setup, player movement, visuals, weapons, and screens.
 The tests cover configuration loading and validation, damage and collision
-handling, health-bar behavior, enemy tactics, camera zoom limits, and turret
-aiming restrictions.
+handling, health-bar behavior, enemy tactics, crate capture and progress decay,
+camera zoom limits, and turret aiming restrictions.
 
 ## Screenshot
 

@@ -3,10 +3,10 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    EnemyAssets, FlameAssets, FlameEmitter, GameEntity, Health, MINIMAP_DOT_SIZE, MINIMAP_SIZE,
-    MinimapRoot, MinimapState, PLAYER_MAX_HEALTH, Player, PlayerHealthBarFill, ProjectileAssets,
-    ProjectileWeapon, SHIP_EXHAUST_OFFSET, STAR_COUNT, STAR_FIELD_HALF_SIZE, Ship, Star, Thrust,
-    TurretHardpoint, Velocity,
+    CrateAssets, CrateMapArrow, EnemyAssets, FlameAssets, FlameEmitter, GameEntity, Health,
+    MINIMAP_DOT_SIZE, MINIMAP_SIZE, MinimapRoot, MinimapState, PLAYER_MAX_HEALTH, Player,
+    PlayerHealthBarFill, ProjectileAssets, ProjectileWeapon, SHIP_EXHAUST_OFFSET, STAR_COUNT,
+    STAR_FIELD_HALF_SIZE, Ship, Star, Thrust, TurretHardpoint, Velocity,
 };
 use crate::config::GameSession;
 
@@ -48,6 +48,14 @@ pub(crate) fn setup(
         health_bar_fill: materials.add(Color::srgb(0.2, 0.9, 0.42)),
         projectile_mesh: meshes.add(Rectangle::new(7.0, 14.0)),
         projectile_material: materials.add(Color::srgb(1.0, 0.3, 0.48)),
+    });
+    commands.insert_resource(CrateAssets {
+        capture_area_mesh: meshes.add(Circle::new(crate::crates::CAPTURE_RADIUS)),
+        capture_area_material: materials.add(Color::srgba(0.45, 0.95, 0.55, 0.18)),
+        epicenter_mesh: meshes.add(Rectangle::new(32.0, 32.0)),
+        epicenter_material: materials.add(Color::srgb(0.48, 0.24, 0.08)),
+        core_mesh: meshes.add(Rectangle::new(20.0, 20.0)),
+        core_material: materials.add(Color::srgb(1.0, 0.72, 0.2)),
     });
 }
 
@@ -116,6 +124,24 @@ pub(crate) fn spawn_game_world(
                     ..default()
                 },
                 BackgroundColor(Color::srgb(0.3, 0.9, 1.0)),
+            ));
+            minimap.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px((MINIMAP_SIZE - 16.0) * 0.5),
+                    top: px((MINIMAP_SIZE - 16.0) * 0.5),
+                    width: px(16.0),
+                    height: px(16.0),
+                    display: Display::None,
+                    ..default()
+                },
+                Text::new("↑"),
+                TextFont {
+                    font_size: FontSize::Px(16.0),
+                    ..default()
+                },
+                TextColor(Color::srgb(1.0, 0.82, 0.3)),
+                CrateMapArrow,
             ));
         });
 

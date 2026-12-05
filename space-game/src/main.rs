@@ -5,6 +5,7 @@ use clap::Parser;
 
 mod components;
 mod config;
+mod crates;
 mod enemy;
 mod screens;
 mod setup;
@@ -59,7 +60,12 @@ fn main() -> Result<(), config::ConfigError> {
         )
         .add_systems(
             OnEnter(screens::GameState::Playing),
-            (setup::clear_game_world, setup::spawn_game_world).chain(),
+            (
+                setup::clear_game_world,
+                setup::spawn_game_world,
+                crates::spawn_initial_crates,
+            )
+                .chain(),
         )
         .add_systems(
             OnEnter(screens::GameState::GameOver),
@@ -75,6 +81,9 @@ fn main() -> Result<(), config::ConfigError> {
             (
                 ship::steer_ship,
                 config::update_game_clock,
+                crates::maintain_crates,
+                crates::update_crate_progress,
+                crates::spawn_crate_defenders,
                 enemy::spawn_enemies,
                 enemy::update_enemies,
                 visuals::emit_flames,
