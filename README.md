@@ -80,7 +80,8 @@ handling, health-bar behavior, enemy tactics, crate capture and progress decay,
 camera zoom limits, turret aiming restrictions, and crate upgrade rewards.
 
 ## Screenshot
-<img width="2830" height="1806" alt="image" src="https://github.com/user-attachments/assets/e9f2a96a-f026-41aa-936b-642e7bbf44f1" />
+<img width="2830" height="1806" alt="image" src="https://github.com/user-attachments/assets/f8b9a949-75d5-4b92-890a-83009d7ac319" />
+<img width="2848" height="1828" alt="image" src="https://github.com/user-attachments/assets/fc63116c-de3d-4317-82c6-97af695c1787" />
 
 
 ## AI disclosure
