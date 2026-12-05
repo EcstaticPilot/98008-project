@@ -1,0 +1,22 @@
+{
+  "window_width": 1280,
+  "window_height": 720,
+  "fullscreen": false,
+  "enemy_waves": [
+    {
+      "starts_after_seconds": 0.0,
+      "spawn_interval_seconds": 4.0,
+      "max_enemies": 6
+    },
+    {
+      "starts_after_seconds": 120.0,
+      "spawn_interval_seconds": 3.0,
+      "max_enemies": 8
+    },
+    {
+      "starts_after_seconds": 240.0,
+      "spawn_interval_seconds": 2.2,
+      "max_enemies": 10
+    }
+  ]
+}

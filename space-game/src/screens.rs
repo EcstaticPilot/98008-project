@@ -1,16 +1,24 @@
+//! Menu, gameplay, and game-over state transitions.
+
 use bevy::prelude::*;
 
+/// Top-level state controlling which screens and gameplay systems are active.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, States)]
 pub(crate) enum GameState {
+    /// Title screen before a run begins.
     #[default]
     StartMenu,
+    /// Active game simulation.
     Playing,
+    /// Defeat screen after the player's health reaches zero.
     GameOver,
 }
 
+/// Root marker used to remove screen UI when changing states.
 #[derive(Component)]
 pub(crate) struct ScreenRoot;
 
+/// Creates a full-screen menu with a subtitle and controls.
 fn spawn_screen(mut commands: Commands, subtitle: &'static str, instructions: &'static str) {
     commands
         .spawn((
@@ -54,6 +62,7 @@ fn spawn_screen(mut commands: Commands, subtitle: &'static str, instructions: &'
         });
 }
 
+/// Displays the title screen and gameplay controls.
 pub(crate) fn show_start_screen(commands: Commands) {
     spawn_screen(
         commands,
@@ -62,6 +71,7 @@ pub(crate) fn show_start_screen(commands: Commands) {
     );
 }
 
+/// Displays the game-over screen and restart instructions.
 pub(crate) fn show_end_screen(commands: Commands) {
     spawn_screen(
         commands,
@@ -70,12 +80,14 @@ pub(crate) fn show_end_screen(commands: Commands) {
     );
 }
 
+/// Removes all menu UI entities.
 pub(crate) fn clear_screen(mut commands: Commands, screens: Query<Entity, With<ScreenRoot>>) {
     for entity in &screens {
         commands.entity(entity).despawn();
     }
 }
 
+/// Starts a new run when Enter is pressed on the title screen.
 pub(crate) fn start_screen_input(
     keyboard_input: Res<ButtonInput<KeyCode>>,
     mut next_state: ResMut<NextState<GameState>>,
@@ -85,6 +97,7 @@ pub(crate) fn start_screen_input(
     }
 }
 
+/// Restarts or returns to the title screen after defeat.
 pub(crate) fn end_screen_input(
     keyboard_input: Res<ButtonInput<KeyCode>>,
     mut next_state: ResMut<NextState<GameState>>,

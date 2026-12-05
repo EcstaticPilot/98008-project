@@ -1,3 +1,5 @@
+//! Startup asset setup and gameplay world lifecycle.
+
 use bevy::prelude::*;
 
 use crate::components::{
@@ -5,7 +7,9 @@ use crate::components::{
     PlayerHealthBarFill, ProjectileAssets, ProjectileWeapon, SHIP_EXHAUST_OFFSET, STAR_COUNT,
     STAR_FIELD_HALF_SIZE, Ship, Star, Thrust, TurretHardpoint, Velocity,
 };
+use crate::config::GameSession;
 
+/// Creates the camera and rendering assets shared by gameplay systems.
 pub(crate) fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -46,6 +50,7 @@ pub(crate) fn setup(
     });
 }
 
+/// Spawns the player, HUD, starfield, and player turret mounts for a new run.
 pub(crate) fn spawn_game_world(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -53,6 +58,7 @@ pub(crate) fn spawn_game_world(
     asset_server: Res<AssetServer>,
     mut camera: Single<&mut Transform, With<Camera2d>>,
 ) {
+    commands.insert_resource(GameSession::default());
     camera.translation.x = 0.0;
     camera.translation.y = 0.0;
 
@@ -164,6 +170,7 @@ pub(crate) fn spawn_game_world(
     });
 }
 
+/// Removes gameplay entities before a fresh run starts.
 pub(crate) fn clear_game_world(mut commands: Commands, entities: Query<Entity, With<GameEntity>>) {
     for entity in &entities {
         commands.entity(entity).despawn();

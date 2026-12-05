@@ -3,14 +3,13 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    DamageFlash, EnemyAssets, EnemyAttackStyle, EnemyHealthBar, EnemyShip, EnemyTurret,
+    DamageFlash, Damageable, EnemyAssets, EnemyAttackStyle, EnemyHealthBar, EnemyShip, EnemyTurret,
     FlameEmitter, GameEntity, Health, Player, PlayerDefeated, Projectile, ProjectileFaction,
     Thrust, Velocity,
 };
+use crate::config::{GameConfig, GameSession};
 use crate::screens::GameState;
 
-const ENEMY_SPAWN_INTERVAL: f32 = 4.0;
-const MAX_ACTIVE_ENEMIES: usize = 6;
 const ENEMY_SPAWN_MIN_DISTANCE: f32 = 700.0;
 const ENEMY_SPAWN_MAX_DISTANCE: f32 = 950.0;
 const ENEMY_HEALTH: f32 = 60.0;
@@ -26,6 +25,7 @@ const DAMAGE_FLASH_DURATION: f32 = 0.18;
 const PLAYER_HIT_RADIUS: f32 = 30.0;
 const ENEMY_HIT_RADIUS: f32 = 30.0;
 
+/// Produces a deterministic pseudo-random value in the half-open interval [0, 1).
 fn random_unit(state: &mut u64) -> f32 {
     if *state == 0 {
         *state = 0xD1B5_4A32_D192_ED03;
@@ -36,10 +36,12 @@ fn random_unit(state: &mut u64) -> f32 {
     (state.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 40) as f32 / 16_777_216.0
 }
 
+/// Produces a deterministic pseudo-random value within the requested range.
 fn random_range(state: &mut u64, min: f32, max: f32) -> f32 {
     min + (max - min) * random_unit(state)
 }
 
+/// Selects one of the three enemy attack styles from a normalized random value.
 fn random_attack_style(value: f32) -> EnemyAttackStyle {
     match (value * 3.0) as u32 {
         0 => EnemyAttackStyle::HoldDistance,
@@ -48,27 +50,34 @@ fn random_attack_style(value: f32) -> EnemyAttackStyle {
     }
 }
 
-/// Adds enemies around the camera's view at a steady, capped rate.
+/// Adds enemies around the camera's view using the active difficulty stage.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn spawn_enemies(
     mut commands: Commands,
     time: Res<Time>,
+    config: Res<GameConfig>,
+    mut session: ResMut<GameSession>,
     player: Single<(&Transform, &Health), With<Player>>,
     enemies: Query<(), With<EnemyShip>>,
     assets: Res<EnemyAssets>,
-    mut spawn_timer: Local<f32>,
     mut random_state: Local<u64>,
 ) {
     if player.1.0 <= 0.0 {
         return;
     }
 
-    *spawn_timer += time.delta_secs();
-    if *spawn_timer < ENEMY_SPAWN_INTERVAL {
+    let Some(wave) = config.wave_at(session.elapsed_seconds) else {
+        error!("game configuration has no enemy wave for the current run time");
+        return;
+    };
+
+    session.spawn_timer += time.delta_secs();
+    if session.spawn_timer < wave.spawn_interval_seconds {
         return;
     }
-    *spawn_timer -= ENEMY_SPAWN_INTERVAL;
+    session.spawn_timer -= wave.spawn_interval_seconds;
 
-    if enemies.iter().count() >= MAX_ACTIVE_ENEMIES {
+    if enemies.iter().count() >= wave.max_enemies {
         return;
     }
 
@@ -146,6 +155,7 @@ pub(crate) fn spawn_enemies(
         });
 }
 
+/// Computes the desired movement direction for an enemy's current strategy.
 fn navigation_heading(
     style: EnemyAttackStyle,
     flyby_passing: bool,
@@ -163,6 +173,7 @@ fn navigation_heading(
 }
 
 /// Applies angular and linear acceleration based on each enemy's attack style.
+#[allow(clippy::type_complexity)]
 pub(crate) fn update_enemies(
     player: Single<(&Transform, &Health), (With<Player>, Without<EnemyShip>)>,
     mut enemies: Query<
@@ -251,6 +262,7 @@ pub(crate) fn update_enemies(
 }
 
 /// Independently aims the enemy's twin turrets and fires style-specific shots.
+#[allow(clippy::type_complexity)]
 pub(crate) fn aim_and_fire_enemy_turrets(
     mut commands: Commands,
     time: Res<Time>,
@@ -312,6 +324,7 @@ pub(crate) fn aim_and_fire_enemy_turrets(
 }
 
 /// Applies projectile damage to the opposing side and removes struck shots.
+#[allow(clippy::type_complexity)]
 pub(crate) fn resolve_projectile_hits(
     mut commands: Commands,
     projectiles: Query<(Entity, &Transform, &Projectile)>,
@@ -329,8 +342,7 @@ pub(crate) fn resolve_projectile_hits(
                             .distance_squared(projectile_transform.translation)
                             <= ENEMY_HIT_RADIUS * ENEMY_HIT_RADIUS
                         {
-                            health.0 = (health.0 - projectile.damage).max(0.0);
-                            Some((entity, health.0 == 0.0))
+                            Some((entity, health.apply_damage(projectile.damage)))
                         } else {
                             None
                         }
@@ -354,7 +366,7 @@ pub(crate) fn resolve_projectile_hits(
                     .distance_squared(projectile_transform.translation)
                     <= PLAYER_HIT_RADIUS * PLAYER_HIT_RADIUS
                 {
-                    player.2.0 = (player.2.0 - projectile.damage).max(0.0);
+                    player.2.apply_damage(projectile.damage);
                     commands.entity(player.0).insert(DamageFlash {
                         remaining: DAMAGE_FLASH_DURATION,
                     });
@@ -365,7 +377,8 @@ pub(crate) fn resolve_projectile_hits(
     }
 }
 
-/// Stops the player ship after its health reaches zero.
+/// Stops the player and transitions to the game-over state at zero health.
+#[allow(clippy::type_complexity)]
 pub(crate) fn handle_player_defeat(
     mut commands: Commands,
     mut next_state: ResMut<NextState<GameState>>,
@@ -395,6 +408,32 @@ pub(crate) fn handle_player_defeat(
 mod tests {
     use super::*;
 
+    fn combat_app(faction: ProjectileFaction, damage: f32) -> (App, Entity, Entity, Entity) {
+        let mut app = App::new();
+        app.add_systems(Update, resolve_projectile_hits);
+        let player = app
+            .world_mut()
+            .spawn((Player, Health(100.0), Transform::default()))
+            .id();
+        let enemy = app
+            .world_mut()
+            .spawn((
+                EnemyShip {
+                    attack_style: EnemyAttackStyle::Charge,
+                    flyby_side: 1.0,
+                    flyby_passing: false,
+                },
+                Health(ENEMY_HEALTH),
+                Transform::default(),
+            ))
+            .id();
+        let projectile = app
+            .world_mut()
+            .spawn((Projectile { faction, damage }, Transform::default()))
+            .id();
+        (app, player, enemy, projectile)
+    }
+
     #[test]
     fn attack_style_selection_covers_all_three_styles() {
         assert_eq!(random_attack_style(0.0), EnemyAttackStyle::HoldDistance);
@@ -412,5 +451,34 @@ mod tests {
         assert_eq!(approach, toward);
         assert_ne!(pass, toward);
         assert!((pass.length() - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn player_projectile_damages_enemy_and_triggers_flash() {
+        let (mut app, _, enemy, _) = combat_app(ProjectileFaction::Player, 20.0);
+
+        app.update();
+
+        assert_eq!(app.world().get::<Health>(enemy).unwrap().0, 40.0);
+        assert!(app.world().get::<DamageFlash>(enemy).is_some());
+    }
+
+    #[test]
+    fn enemy_projectile_damages_player_and_triggers_flash() {
+        let (mut app, player, _, _) = combat_app(ProjectileFaction::Enemy, 12.0);
+
+        app.update();
+
+        assert_eq!(app.world().get::<Health>(player).unwrap().0, 88.0);
+        assert!(app.world().get::<DamageFlash>(player).is_some());
+    }
+
+    #[test]
+    fn lethal_player_projectile_removes_enemy() {
+        let (mut app, _, enemy, _) = combat_app(ProjectileFaction::Player, ENEMY_HEALTH);
+
+        app.update();
+
+        assert!(app.world().get::<Health>(enemy).is_none());
     }
 }

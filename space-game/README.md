@@ -1,0 +1,68 @@
+# Space Game
+
+A Rust and Bevy 2D space-combat game. Fly with thrust-based movement, aim the
+ship's projectile turrets with the mouse, and fight enemy ships that use three
+different attack styles. The camera follows the player and zooms out slightly
+at higher speeds.
+
+## Run
+
+Install a stable Rust toolchain and the graphics drivers required by Bevy, then
+run from the repository root:
+
+```sh
+cargo run --manifest-path space-game/Cargo.toml
+```
+
+By default, the game loads `space-game/game.json`. To use another configuration:
+
+```sh
+cargo run --manifest-path space-game/Cargo.toml -- --config /path/to/game.json
+```
+
+Use `cargo run --manifest-path space-game/Cargo.toml -- --help` to see the
+available command-line options.
+
+## Controls
+
+- `Enter`: start a run; return to the title screen from game over
+- `W` / `S`: forward / reverse thrust
+- `A` / `D`: turn
+- `Space`: reduce rotational velocity
+- Mouse: aim the turrets
+- Hold `F`: fire projectiles
+- `R`: restart after game over
+
+## Configuration
+
+The JSON configuration controls the initial window dimensions, fullscreen
+mode, and enemy difficulty stages. Each stage specifies the elapsed run time,
+enemy spawn interval, and maximum active enemies. Stages must be ordered and
+the first stage must start at zero. Invalid files are reported before the game
+window opens.
+
+## Development
+
+```sh
+cargo fmt --manifest-path space-game/Cargo.toml --check
+cargo test --manifest-path space-game/Cargo.toml
+cargo clippy --manifest-path space-game/Cargo.toml --all-targets -- -D warnings
+cargo doc --manifest-path space-game/Cargo.toml --document-private-items --no-deps
+```
+
+The source is organized by game systems: shared components, configuration,
+enemy AI and combat, setup, player movement, visuals, weapons, and screens.
+The tests cover configuration loading and validation, damage and collision
+handling, health-bar behavior, enemy tactics, camera zoom limits, and turret
+aiming restrictions.
+
+## Screenshot
+
+Add a gameplay screenshot or short gameplay video here before the final
+submission.
+
+## AI disclosure
+
+AI assistance was used during development for implementation suggestions,
+code edits, refactoring, testing, and debugging. The project author should be
+prepared to explain and modify each part of the code independently.

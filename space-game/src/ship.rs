@@ -1,12 +1,16 @@
+//! Player movement, camera behavior, and ship simulation.
+
 use bevy::{math::EulerRot::ZXY, prelude::*};
 
 use crate::components::{Player, PlayerDefeated, Thrust, Velocity};
 
 const CAMERA_FOLLOW_RATE: f32 = 6.0;
+/// Scale applied to the default 2D camera projection.
 pub(crate) const DEFAULT_CAMERA_SCALE: f32 = 1.25;
 const MAX_SPEED_ZOOM_OUT: f32 = 0.2;
 const SPEED_FOR_MAX_ZOOM_OUT: f32 = 450.0;
 
+/// Applies the player's thrust and turn controls to ship velocity.
 pub(crate) fn steer_ship(
     keyboard_input: Res<ButtonInput<KeyCode>>,
     mut ship_transform: Single<
@@ -51,6 +55,7 @@ pub(crate) fn steer_ship(
     ship_transform.1.0.z += direction_y;
 }
 
+/// Integrates position and rotation for all moving entities.
 pub(crate) fn move_ships(mut query: Query<(&mut Transform, &Velocity)>, time: Res<Time>) {
     for (mut transform, velocity) in &mut query {
         transform.translation.x += velocity.0.x * time.delta_secs();
@@ -59,6 +64,8 @@ pub(crate) fn move_ships(mut query: Query<(&mut Transform, &Velocity)>, time: Re
     }
 }
 
+/// Smoothly follows the player and zooms out slightly at higher speeds.
+#[allow(clippy::type_complexity)]
 pub(crate) fn follow_camera(
     player: Single<(&Transform, &Velocity), (With<Player>, Without<Camera2d>)>,
     mut camera: Single<(&mut Transform, &mut Projection), (With<Camera2d>, Without<Player>)>,
@@ -73,6 +80,12 @@ pub(crate) fn follow_camera(
     if let Projection::Orthographic(projection) = &mut *camera.1 {
         projection.scale += (target_scale - projection.scale) * blend;
     }
+}
+
+/// Maps player speed to a bounded orthographic camera scale.
+fn camera_scale_for_speed(speed: f32) -> f32 {
+    DEFAULT_CAMERA_SCALE
+        + speed.min(SPEED_FOR_MAX_ZOOM_OUT) / SPEED_FOR_MAX_ZOOM_OUT * MAX_SPEED_ZOOM_OUT
 }
 
 #[cfg(test)]
@@ -91,9 +104,4 @@ mod tests {
         assert!(scale_at_speed < scale_at_max_speed);
         assert_eq!(scale_at_max_speed, scale_above_max_speed);
     }
-}
-
-fn camera_scale_for_speed(speed: f32) -> f32 {
-    DEFAULT_CAMERA_SCALE
-        + speed.min(SPEED_FOR_MAX_ZOOM_OUT) / SPEED_FOR_MAX_ZOOM_OUT * MAX_SPEED_ZOOM_OUT
 }

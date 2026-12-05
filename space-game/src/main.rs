@@ -1,6 +1,10 @@
-use bevy::{asset::AssetPlugin, prelude::*};
+use std::path::PathBuf;
+
+use bevy::{asset::AssetPlugin, prelude::*, window::WindowMode};
+use clap::Parser;
 
 mod components;
+mod config;
 mod enemy;
 mod screens;
 mod setup;
@@ -8,12 +12,40 @@ mod ship;
 mod visuals;
 mod weapons;
 
-fn main() {
+/// Loads configuration and starts the Bevy application.
+fn main() -> Result<(), config::ConfigError> {
+    let cli = config::Cli::parse();
+    let config_path = cli
+        .config
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("game.json"));
+    let game_config = config::GameConfig::load(&config_path)?;
+    println!("Loaded game configuration: {game_config}");
+
+    let window_mode = if game_config.fullscreen {
+        WindowMode::BorderlessFullscreen(MonitorSelection::Primary)
+    } else {
+        WindowMode::Windowed
+    };
+    let window = Window {
+        title: "space game".to_owned(),
+        resolution: (game_config.window_width, game_config.window_height).into(),
+        mode: window_mode,
+        ..default()
+    };
+
     App::new()
-        .add_plugins(DefaultPlugins.set(AssetPlugin {
-            file_path: format!("{}/assets", env!("CARGO_MANIFEST_DIR")),
-            ..default()
-        }))
+        .insert_resource(game_config)
+        .add_plugins(
+            DefaultPlugins
+                .set(AssetPlugin {
+                    file_path: format!("{}/assets", env!("CARGO_MANIFEST_DIR")),
+                    ..default()
+                })
+                .set(WindowPlugin {
+                    primary_window: Some(window),
+                    ..default()
+                }),
+        )
         .init_state::<screens::GameState>()
         .add_systems(Startup, setup::setup)
         .add_systems(
@@ -42,6 +74,7 @@ fn main() {
             Update,
             (
                 ship::steer_ship,
+                config::update_game_clock,
                 enemy::spawn_enemies,
                 enemy::update_enemies,
                 visuals::emit_flames,
@@ -61,4 +94,5 @@ fn main() {
                 .run_if(in_state(screens::GameState::Playing)),
         )
         .run();
+    Ok(())
 }

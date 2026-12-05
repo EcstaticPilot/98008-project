@@ -1,3 +1,5 @@
+//! Player turret aiming, projectile firing, and projectile cleanup.
+
 use bevy::prelude::*;
 
 use crate::components::{
@@ -5,6 +7,7 @@ use crate::components::{
     ProjectileWeapon, TurretHardpoint, Velocity,
 };
 
+/// Restricts each side turret to its half-plane and leaves the top turret free.
 fn constrain_turret_angle(angle: f32, hardpoint: TurretHardpoint) -> f32 {
     let angle = angle.rem_euclid(std::f32::consts::TAU);
     match hardpoint {
@@ -25,6 +28,8 @@ fn constrain_turret_angle(angle: f32, hardpoint: TurretHardpoint) -> f32 {
     }
 }
 
+/// Aims the player's turrets at the cursor and fires while F is held.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(crate) fn aim_and_fire_turrets(
     keyboard_input: Res<ButtonInput<KeyCode>>,
     mut commands: Commands,
@@ -93,6 +98,7 @@ pub(crate) fn aim_and_fire_turrets(
     }
 }
 
+/// Removes projectiles that travel too far from the player.
 pub(crate) fn remove_distant_projectiles(
     mut commands: Commands,
     projectiles: Query<(Entity, &Transform), With<Projectile>>,

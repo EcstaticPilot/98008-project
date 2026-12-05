@@ -1,3 +1,5 @@
+//! Transient effects, health bars, and scrolling background visuals.
+
 use bevy::prelude::*;
 
 use crate::components::{
@@ -9,6 +11,7 @@ use crate::components::{
 const ENEMY_HEALTH_BAR_WIDTH: f32 = 66.0;
 const DAMAGE_FLASH_COLOR: Color = Color::srgb(1.0, 0.22, 0.2);
 
+/// Returns a deterministic pseudo-random value in the half-open interval [0, 1).
 fn random_unit(state: &mut u64) -> f32 {
     if *state == 0 {
         *state = 0x9E37_79B9_7F4A_7C15;
@@ -19,6 +22,7 @@ fn random_unit(state: &mut u64) -> f32 {
     (state.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 40) as f32 / 16_777_216.0
 }
 
+/// Emits thrust-scaled exhaust particles for the player and enemies.
 pub(crate) fn emit_flames(
     mut commands: Commands,
     flame_assets: Res<FlameAssets>,
@@ -74,6 +78,7 @@ pub(crate) fn emit_flames(
     }
 }
 
+/// Ages, shrinks, and removes expired exhaust particles.
 pub(crate) fn update_flames(
     mut commands: Commands,
     mut flames: Query<(Entity, &mut Transform, &mut FlameParticle)>,
@@ -92,6 +97,7 @@ pub(crate) fn update_flames(
     }
 }
 
+/// Wraps stars around the player to create an endless scrolling field.
 pub(crate) fn update_starfield(
     player: Single<&Transform, (With<Player>, Without<Star>)>,
     mut stars: Query<&mut Transform, (With<Star>, Without<Player>)>,
@@ -113,6 +119,8 @@ pub(crate) fn update_starfield(
     }
 }
 
+/// Updates the player HUD and damaged enemy health bars.
+#[allow(clippy::type_complexity)]
 pub(crate) fn update_health_bars(
     player: Single<&Health, With<Player>>,
     mut player_bar: Single<(&mut Node, &mut BackgroundColor), With<PlayerHealthBarFill>>,
@@ -122,7 +130,7 @@ pub(crate) fn update_health_bars(
         (With<EnemyHealthBar>, Without<EnemyShip>),
     >,
 ) {
-    let player_ratio = (player.0 / PLAYER_MAX_HEALTH).clamp(0.0, 1.0);
+    let player_ratio = health_fraction(player.0, PLAYER_MAX_HEALTH);
     player_bar.0.width = percent(player_ratio * 100.0);
     player_bar.1.0 = health_color(player_ratio);
 
@@ -130,7 +138,7 @@ pub(crate) fn update_health_bars(
         let Ok((ship_transform, health)) = enemies.get(parent.0) else {
             continue;
         };
-        let ratio = (health.0 / bar.max_health).clamp(0.0, 1.0);
+        let ratio = health_fraction(health.0, bar.max_health);
         *visibility = if ratio < 1.0 {
             Visibility::Inherited
         } else {
@@ -144,6 +152,12 @@ pub(crate) fn update_health_bars(
     }
 }
 
+/// Clamps current health to a normalized fraction of the maximum.
+fn health_fraction(current: f32, maximum: f32) -> f32 {
+    (current / maximum).clamp(0.0, 1.0)
+}
+
+/// Chooses a readable health color based on the remaining health fraction.
 fn health_color(ratio: f32) -> Color {
     if ratio > 0.6 {
         Color::srgb(0.2, 0.9, 0.42)
@@ -154,6 +168,7 @@ fn health_color(ratio: f32) -> Color {
     }
 }
 
+/// Applies a brief red sprite tint after combat damage.
 pub(crate) fn update_damage_flashes(
     mut commands: Commands,
     time: Res<Time>,
@@ -167,5 +182,87 @@ pub(crate) fn update_damage_flashes(
         } else {
             sprite.color = DAMAGE_FLASH_COLOR;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::components::EnemyAttackStyle;
+
+    #[test]
+    fn health_fraction_stays_within_bar_bounds() {
+        assert_eq!(health_fraction(75.0, 100.0), 0.75);
+        assert_eq!(health_fraction(0.0, 100.0), 0.0);
+        assert_eq!(health_fraction(150.0, 100.0), 1.0);
+        assert_eq!(health_fraction(-10.0, 100.0), 0.0);
+    }
+
+    #[test]
+    fn health_color_warns_as_health_gets_low() {
+        assert_eq!(health_color(0.8), Color::srgb(0.2, 0.9, 0.42));
+        assert_eq!(health_color(0.5), Color::srgb(1.0, 0.7, 0.18));
+        assert_eq!(health_color(0.2), Color::srgb(1.0, 0.24, 0.2));
+    }
+
+    #[test]
+    fn health_bar_system_updates_player_and_reveals_damaged_enemies() {
+        let mut app = App::new();
+        app.add_systems(Update, update_health_bars);
+
+        app.world_mut().spawn((Player, Health(40.0)));
+        let player_bar = app
+            .world_mut()
+            .spawn((
+                Node::default(),
+                BackgroundColor(Color::WHITE),
+                PlayerHealthBarFill,
+            ))
+            .id();
+        let ship_rotation = Quat::from_rotation_z(0.7);
+        let enemy = app
+            .world_mut()
+            .spawn((
+                EnemyShip {
+                    attack_style: EnemyAttackStyle::HoldDistance,
+                    flyby_side: 1.0,
+                    flyby_passing: false,
+                },
+                Transform::from_rotation(ship_rotation),
+                Health(30.0),
+            ))
+            .id();
+        let enemy_fill = app
+            .world_mut()
+            .spawn((
+                ChildOf(enemy),
+                Transform::from_xyz(0.0, 66.0, 2.0),
+                Visibility::Hidden,
+                EnemyHealthBar {
+                    max_health: 60.0,
+                    is_fill: true,
+                },
+            ))
+            .id();
+
+        app.update();
+
+        let player_node = app.world().get::<Node>(player_bar).unwrap();
+        assert_eq!(player_node.width, percent(40.0));
+        assert_eq!(
+            app.world().get::<Visibility>(enemy_fill),
+            Some(&Visibility::Inherited)
+        );
+        assert!((app.world().get::<Transform>(enemy_fill).unwrap().scale.x - 0.5).abs() < 1e-5);
+        assert!(
+            (app.world()
+                .get::<Transform>(enemy_fill)
+                .unwrap()
+                .translation
+                .x
+                + ENEMY_HEALTH_BAR_WIDTH * 0.25)
+                .abs()
+                < 1e-5
+        );
     }
 }
