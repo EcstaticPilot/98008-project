@@ -7,21 +7,43 @@
    viewBox="-2 -2 31 54"
    version="1.1"
    id="svg1"
+   sodipodi:docname="ship.svg"
+   inkscape:version="1.4.4 (dcaf3e7d9e, 2026-05-05)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
    xmlns="http://www.w3.org/2000/svg"
    xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview3"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:zoom="0.64098721"
+     inkscape:cx="182.53094"
+     inkscape:cy="111.54669"
+     inkscape:window-width="1424"
+     inkscape:window-height="914"
+     inkscape:window-x="0"
+     inkscape:window-y="0"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="layer1" />
   <defs
      id="defs1" />
   <g
      id="layer1">
     <rect
-       style="fill:#666666;fill-opacity:1;stroke:none;stroke-width:0;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none"
+       style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0.75590551;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none"
        id="rect5-6"
        width="9"
        height="20"
        x="16.156887"
        y="14.999999" />
     <rect
-       style="fill:#666666;fill-opacity:1;stroke:none;stroke-width:0;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none"
+       style="fill:#666666;fill-opacity:1;stroke:#1a1a1a;stroke-width:0.75590551;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none"
        id="rect5"
        width="9"
        height="20"
@@ -29,8 +51,8 @@
        y="14.999999" />
     <path
        id="rect1"
-       style="fill:#b3b3b3;fill-opacity:1;stroke-width:0;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none"
-       d="m 19.629348,31.595387 h 6.004166 l 4.497917,4.497917 V 77.09747 l -4.497917,4.497917 H 19.629348 L 15.131431,77.09747 V 36.093304 Z"
+       style="fill:#b3b3b3;fill-opacity:1;stroke-width:0.79679437;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none;stroke:#000000"
+       d="M 19.629422 31.595387 L 15.131375 36.093239 L 15.131375 77.097535 L 15.131375 79.346364 L 17.38029 79.346364 L 19.629422 81.595387 L 25.633545 81.595387 L 27.88246 79.346364 L 30.131375 79.346364 L 30.131375 77.097535 L 30.131375 36.093239 L 25.633545 31.595387 L 19.629422 31.595387 z "
        transform="matrix(0.9,0,0,1,-6.4614013,-31.595387)" />
     <circle
        style="vector-effect:non-scaling-stroke;fill:#666666;stroke:none;stroke-width:0.352257;stroke-linecap:round;stroke-linejoin:round;-inkscape-stroke:hairline"
@@ -50,25 +72,6 @@
        cx="13.906887"
        cy="18.5"
        r="2.5" />
-    <rect
-       style="fill:#b3b3b3;fill-opacity:1;stroke:none;stroke-width:0;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none"
-       id="rect4"
-       width="13.499999"
-       height="2.2489586"
-       x="7.1568866"
-       y="45.502079" />
-    <path
-       style="fill:none;fill-opacity:1;stroke:#ff6600;stroke-width:0.47625;stroke-linecap:round;stroke-linejoin:miter;stroke-dasharray:none"
-       id="path6"
-       d="m -0.78657326,19.777997 -32.28822774,0 16.144114,-27.9624252 z"
-       transform="matrix(0.40893073,0,0,0.64337003,20.853805,18.847124)" />
-    <rect
-       style="fill:#333333;fill-opacity:1;stroke:none;stroke-width:0.443566;stroke-linecap:round;stroke-linejoin:miter;stroke-dasharray:none"
-       id="rect6"
-       width="5.3003044"
-       height="5.922904"
-       x="11.256735"
-       y="4.2333331" />
     <g
        id="hardpoint-labels"
        display="none"
@@ -77,9 +80,66 @@
        font-size="2.4"
        font-weight="bold"
        text-anchor="middle">
-      <text x="7.1" y="31.5">LEFT</text>
-      <text x="20.5" y="31.5">RIGHT</text>
-      <text x="13.9" y="13.1">TOP</text>
+      <text
+         x="7.1"
+         y="31.5"
+         id="text1">LEFT</text>
+      <text
+         x="20.5"
+         y="31.5"
+         id="text2">RIGHT</text>
+      <text
+         x="13.9"
+         y="13.1"
+         id="text3">TOP</text>
     </g>
+    <path
+       style="fill:none;stroke:#ff6600;stroke-width:0.755906;stroke-linecap:round;stroke-dasharray:none;stroke-opacity:1;stroke-linejoin:bevel"
+       d="m 7.1817491,18.776299 4.4751369,-3.7763 h 4.500001 l 4.475138,3.7763 V 29.08757 L 16.156887,35 H 11.656886 L 7.1817491,29.08757 Z"
+       id="path3" />
+    <rect
+       style="fill:#1a1a1a;stroke:none;stroke-width:0.755906;stroke-linecap:round;stroke-linejoin:bevel;stroke-dasharray:none;stroke-opacity:1"
+       id="rect3-2"
+       width="1.8626226"
+       height="5.5878677"
+       x="9.4843121"
+       y="38.563778" />
+    <rect
+       style="fill:#1a1a1a;stroke:none;stroke-width:0.755906;stroke-linecap:round;stroke-linejoin:bevel;stroke-dasharray:none;stroke-opacity:1"
+       id="rect3-2-3"
+       width="1.8626226"
+       height="5.5878677"
+       x="11.811788"
+       y="38.563778" />
+    <rect
+       style="fill:#1a1a1a;stroke:none;stroke-width:0.755906;stroke-linecap:round;stroke-linejoin:bevel;stroke-dasharray:none;stroke-opacity:1"
+       id="rect3-2-3-4"
+       width="1.8626226"
+       height="5.5878677"
+       x="14.139263"
+       y="38.563778" />
+    <rect
+       style="fill:#1a1a1a;stroke:none;stroke-width:0.755906;stroke-linecap:round;stroke-linejoin:bevel;stroke-dasharray:none;stroke-opacity:1"
+       id="rect3-2-3-5"
+       width="1.8626226"
+       height="5.5878677"
+       x="16.466738"
+       y="38.563778" />
+    <path
+       sodipodi:type="star"
+       style="fill:#ff6600;fill-opacity:1;stroke:#1a1a1a;stroke-width:0.89606612;stroke-linecap:round;stroke-linejoin:bevel;stroke-dasharray:none;stroke-opacity:1"
+       id="path4"
+       inkscape:flatsided="true"
+       sodipodi:sides="6"
+       sodipodi:cx="11.268934"
+       sodipodi:cy="4.4258356"
+       sodipodi:r1="5.2997212"
+       sodipodi:r2="4.5896931"
+       sodipodi:arg1="1.0471976"
+       sodipodi:arg2="1.5707963"
+       inkscape:rounded="0"
+       inkscape:randomized="0"
+       d="m 13.918795,9.015529 -5.2997216,-3e-7 -2.6498604,-4.5896933 2.6498609,-4.58969315 5.2997211,2.6e-7 2.64986,4.58969339 z"
+       transform="matrix(1,0,0,0.71163109,2.6379994,2.9166062)" />
   </g>
 </svg>

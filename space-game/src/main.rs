@@ -84,6 +84,7 @@ fn main() -> Result<(), config::ConfigError> {
                 visuals::update_flames,
                 enemy::resolve_projectile_hits,
                 visuals::update_health_bars,
+                visuals::update_minimap,
                 visuals::update_damage_flashes,
                 enemy::handle_player_defeat,
                 ship::follow_camera,

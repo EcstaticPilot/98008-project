@@ -1,10 +1,9 @@
 # Space Game
 
 A Rust and Bevy 2D space-combat game. Fly with thrust-based movement, aim the
-ship's projectile turrets with the mouse, and fight enemy ships that use three
-different attack styles. The camera follows the player and zooms out slightly
-at higher speeds.
-
+ship's projectile turrets with the mouse, and fight enemy ships. A bottom-right
+minimap marks nearby enemies, adjusts its range over time, and removes enemies
+that travel beyond twice its current range.
 ## Run
 
 Install a stable Rust toolchain and the graphics drivers required by Bevy, then
@@ -63,6 +62,4 @@ submission.
 
 ## AI disclosure
 
-AI assistance was used during development for implementation suggestions,
-code edits, refactoring, testing, and debugging. The project author should be
-prepared to explain and modify each part of the code independently.
+AI assistance was used heavily to write code, but all ideas for gameplay were human generated and all code was reviewed by me. I handled and learned most of the initial set-up, and used AI for the more advanced parts.

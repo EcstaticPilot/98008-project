@@ -3,13 +3,15 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    DamageFlash, EnemyHealthBar, EnemyShip, FlameAssets, FlameEmitter, FlameParticle, GameEntity,
-    Health, PLAYER_MAX_HEALTH, Player, PlayerHealthBarFill, STAR_FIELD_HALF_SIZE, Star, Thrust,
-    Velocity,
+    DamageFlash, EnemyHealthBar, EnemyMapDot, EnemyShip, FlameAssets, FlameEmitter, FlameParticle,
+    GameEntity, Health, MINIMAP_DOT_SIZE, MINIMAP_MAX_RANGE, MINIMAP_MIN_RANGE, MINIMAP_SIZE,
+    MinimapRoot, MinimapState, PLAYER_MAX_HEALTH, Player, PlayerHealthBarFill,
+    STAR_FIELD_HALF_SIZE, Star, Thrust, Velocity,
 };
 
 const ENEMY_HEALTH_BAR_WIDTH: f32 = 66.0;
 const DAMAGE_FLASH_COLOR: Color = Color::srgb(1.0, 0.22, 0.2);
+const MINIMAP_RANGE_PADDING: f32 = 1.15;
 
 /// Returns a deterministic pseudo-random value in the half-open interval [0, 1).
 fn random_unit(state: &mut u64) -> f32 {
@@ -147,9 +149,125 @@ pub(crate) fn update_health_bars(
         bar_transform.rotation = ship_transform.rotation.inverse();
         if bar.is_fill {
             bar_transform.scale.x = ratio;
-            bar_transform.translation.x = -ENEMY_HEALTH_BAR_WIDTH * (1.0 - ratio) * 0.5;
+            bar_transform.translation = enemy_health_fill_position(ship_transform.rotation, ratio);
         }
     }
+}
+
+fn enemy_health_fill_position(ship_rotation: Quat, ratio: f32) -> Vec3 {
+    let left_alignment = Vec3::new(-ENEMY_HEALTH_BAR_WIDTH * (1.0 - ratio) * 0.5, 0.0, 0.0);
+    Vec3::new(0.0, 66.0, 2.0) + ship_rotation.inverse() * left_alignment
+}
+
+/// Refreshes minimap range and enemy markers once per second, culling distant ships.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub(crate) fn update_minimap(
+    mut commands: Commands,
+    time: Res<Time>,
+    player: Single<&Transform, With<Player>>,
+    enemies: Query<(Entity, &Transform), With<EnemyShip>>,
+    mut dots: Query<(Entity, &EnemyMapDot, &mut Node)>,
+    minimap: Single<Entity, With<MinimapRoot>>,
+    mut state: ResMut<MinimapState>,
+) {
+    if !minimap_update_due(&mut state, time.delta_secs()) {
+        return;
+    }
+
+    let player_position = player.translation.truncate();
+    let enemy_positions: Vec<_> = enemies
+        .iter()
+        .map(|(entity, transform)| (entity, transform.translation.truncate()))
+        .collect();
+    let farthest_enemy = enemy_positions
+        .iter()
+        .map(|(_, position)| position.distance(player_position))
+        .fold(0.0_f32, f32::max);
+    state.range = minimap_range(farthest_enemy);
+    for (enemy, position) in &enemy_positions {
+        if enemy_is_too_far(position.distance(player_position), state.range) {
+            commands.entity(*enemy).despawn();
+        }
+    }
+
+    let mut tracked_enemies = Vec::new();
+    for (dot_entity, dot, mut node) in &mut dots {
+        let Some((_, position)) = enemy_positions
+            .iter()
+            .find(|(enemy, _)| *enemy == dot.enemy)
+        else {
+            commands.entity(dot_entity).despawn();
+            continue;
+        };
+        let relative_position = *position - player_position;
+        if relative_position.length() > state.range {
+            commands.entity(dot_entity).despawn();
+            continue;
+        }
+
+        let dot_position = minimap_dot_position(relative_position, state.range);
+        node.left = px(dot_position.x);
+        node.top = px(dot_position.y);
+        tracked_enemies.push(dot.enemy);
+    }
+
+    for (enemy, position) in enemy_positions {
+        let relative_position = position - player_position;
+        if relative_position.length() > state.range || tracked_enemies.contains(&enemy) {
+            continue;
+        }
+
+        let dot_position = minimap_dot_position(relative_position, state.range);
+        commands.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(dot_position.x),
+                top: px(dot_position.y),
+                width: px(MINIMAP_DOT_SIZE),
+                height: px(MINIMAP_DOT_SIZE),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BackgroundColor(Color::srgb(1.0, 0.16, 0.2)),
+            EnemyMapDot { enemy },
+            ChildOf(*minimap),
+        ));
+    }
+}
+
+/// Chooses a bounded minimap radius with padding around the farthest enemy.
+fn minimap_range(farthest_enemy: f32) -> f32 {
+    (farthest_enemy * MINIMAP_RANGE_PADDING).clamp(MINIMAP_MIN_RANGE, MINIMAP_MAX_RANGE)
+}
+
+/// Advances the update timer and reports whether a minimap refresh is due.
+fn minimap_update_due(state: &mut MinimapState, delta_seconds: f32) -> bool {
+    state.elapsed += delta_seconds;
+    if state.initialized && state.elapsed < 1.0 {
+        return false;
+    }
+    if state.initialized {
+        state.elapsed = (state.elapsed - 1.0).rem_euclid(1.0);
+    } else {
+        state.elapsed = 0.0;
+        state.initialized = true;
+    }
+    true
+}
+
+/// Returns whether an enemy is more than twice the current minimap radius away.
+fn enemy_is_too_far(distance: f32, range: f32) -> bool {
+    distance > range * 2.0
+}
+
+/// Converts a world-space offset to a top-left UI position inside the minimap.
+fn minimap_dot_position(relative_position: Vec2, range: f32) -> Vec2 {
+    let center = MINIMAP_SIZE * 0.5;
+    let edge = (MINIMAP_SIZE - MINIMAP_DOT_SIZE) * 0.5;
+    Vec2::new(
+        center + relative_position.x / range * edge - MINIMAP_DOT_SIZE * 0.5,
+        center - relative_position.y / range * edge - MINIMAP_DOT_SIZE * 0.5,
+    )
 }
 
 /// Clamps current health to a normalized fraction of the maximum.
@@ -189,6 +307,29 @@ pub(crate) fn update_damage_flashes(
 mod tests {
     use super::*;
     use crate::components::EnemyAttackStyle;
+    use std::time::Duration;
+
+    fn minimap_test_app(enemy_position: Vec3) -> (App, Entity) {
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(MinimapState::default());
+        app.add_systems(Update, update_minimap);
+        app.world_mut().spawn((Player, Transform::default()));
+        app.world_mut()
+            .spawn((MinimapRoot, Node::default(), GameEntity));
+        let enemy = app
+            .world_mut()
+            .spawn((
+                EnemyShip {
+                    attack_style: EnemyAttackStyle::Charge,
+                    flyby_side: 1.0,
+                    flyby_passing: false,
+                },
+                Transform::from_translation(enemy_position),
+            ))
+            .id();
+        (app, enemy)
+    }
 
     #[test]
     fn health_fraction_stays_within_bar_bounds() {
@@ -203,6 +344,100 @@ mod tests {
         assert_eq!(health_color(0.8), Color::srgb(0.2, 0.9, 0.42));
         assert_eq!(health_color(0.5), Color::srgb(1.0, 0.7, 0.18));
         assert_eq!(health_color(0.2), Color::srgb(1.0, 0.24, 0.2));
+    }
+
+    #[test]
+    fn minimap_range_autoscales_within_configured_limits() {
+        assert_eq!(minimap_range(0.0), MINIMAP_MIN_RANGE);
+        assert_eq!(minimap_range(1000.0), 1150.0);
+        assert_eq!(minimap_range(10_000.0), MINIMAP_MAX_RANGE);
+    }
+
+    #[test]
+    fn minimap_culls_only_beyond_twice_its_radius() {
+        assert!(!enemy_is_too_far(1000.0, 500.0));
+        assert!(enemy_is_too_far(1000.1, 500.0));
+        assert!(!enemy_is_too_far(4000.0, MINIMAP_MAX_RANGE));
+        assert!(enemy_is_too_far(4000.1, MINIMAP_MAX_RANGE));
+    }
+
+    #[test]
+    fn minimap_markers_remain_inside_the_panel() {
+        let center = minimap_dot_position(Vec2::ZERO, MINIMAP_MIN_RANGE);
+        let upper_right = minimap_dot_position(Vec2::splat(MINIMAP_MIN_RANGE), MINIMAP_MIN_RANGE);
+
+        assert_eq!(center, Vec2::splat((MINIMAP_SIZE - MINIMAP_DOT_SIZE) * 0.5));
+        assert_eq!(upper_right, Vec2::new(MINIMAP_SIZE - MINIMAP_DOT_SIZE, 0.0));
+    }
+
+    #[test]
+    fn minimap_updates_immediately_then_at_one_second_intervals() {
+        let mut state = MinimapState::default();
+
+        assert!(minimap_update_due(&mut state, 0.016));
+        assert!(!minimap_update_due(&mut state, 0.5));
+        assert!(!minimap_update_due(&mut state, 0.49));
+        assert!(minimap_update_due(&mut state, 0.01));
+    }
+
+    #[test]
+    fn minimap_system_tracks_nearby_enemies_and_culls_beyond_double_range() {
+        let (mut app, far_enemy) = minimap_test_app(Vec3::new(4100.0, 0.0, 0.0));
+        let near_enemy = app
+            .world_mut()
+            .spawn((
+                EnemyShip {
+                    attack_style: EnemyAttackStyle::Charge,
+                    flyby_side: 1.0,
+                    flyby_passing: false,
+                },
+                Transform::from_xyz(900.0, 0.0, 0.0),
+            ))
+            .id();
+
+        app.update();
+
+        assert!(
+            app.world().get::<EnemyShip>(far_enemy).is_none(),
+            "enemies beyond twice the capped minimap radius should be removed"
+        );
+        let world = app.world_mut();
+        let mut dots = world.query::<&EnemyMapDot>();
+        let tracked: Vec<_> = dots.iter(world).map(|dot| dot.enemy).collect();
+        assert_eq!(tracked, vec![near_enemy]);
+        assert_eq!(
+            app.world().resource::<MinimapState>().range,
+            MINIMAP_MAX_RANGE
+        );
+    }
+
+    #[test]
+    fn minimap_range_changes_only_on_the_one_second_refresh() {
+        let (mut app, enemy) = minimap_test_app(Vec3::new(100.0, 0.0, 0.0));
+        app.update();
+        assert_eq!(
+            app.world().resource::<MinimapState>().range,
+            MINIMAP_MIN_RANGE
+        );
+
+        app.world_mut()
+            .get_mut::<Transform>(enemy)
+            .unwrap()
+            .translation = Vec3::new(700.0, 0.0, 0.0);
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_millis(500));
+        app.update();
+        assert_eq!(
+            app.world().resource::<MinimapState>().range,
+            MINIMAP_MIN_RANGE
+        );
+
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_millis(500));
+        app.update();
+        assert_eq!(app.world().resource::<MinimapState>().range, 805.0);
     }
 
     #[test]
@@ -232,6 +467,18 @@ mod tests {
                 Health(30.0),
             ))
             .id();
+        let enemy_background = app
+            .world_mut()
+            .spawn((
+                ChildOf(enemy),
+                Transform::from_xyz(0.0, 66.0, 2.0),
+                Visibility::Hidden,
+                EnemyHealthBar {
+                    max_health: 60.0,
+                    is_fill: false,
+                },
+            ))
+            .id();
         let enemy_fill = app
             .world_mut()
             .spawn((
@@ -253,16 +500,16 @@ mod tests {
             app.world().get::<Visibility>(enemy_fill),
             Some(&Visibility::Inherited)
         );
-        assert!((app.world().get::<Transform>(enemy_fill).unwrap().scale.x - 0.5).abs() < 1e-5);
-        assert!(
-            (app.world()
-                .get::<Transform>(enemy_fill)
-                .unwrap()
-                .translation
-                .x
-                + ENEMY_HEALTH_BAR_WIDTH * 0.25)
-                .abs()
-                < 1e-5
+        assert_eq!(
+            app.world().get::<Visibility>(enemy_background),
+            Some(&Visibility::Inherited)
         );
+        assert!((app.world().get::<Transform>(enemy_fill).unwrap().scale.x - 0.5).abs() < 1e-5);
+        let fill_transform = app.world().get::<Transform>(enemy_fill).unwrap();
+        let background_transform = app.world().get::<Transform>(enemy_background).unwrap();
+        let world_offset =
+            ship_rotation * (fill_transform.translation - background_transform.translation);
+        assert!((world_offset.x + ENEMY_HEALTH_BAR_WIDTH * 0.25).abs() < 1e-5);
+        assert!(world_offset.y.abs() < 1e-5);
     }
 }

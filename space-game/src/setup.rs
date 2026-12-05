@@ -3,9 +3,10 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    EnemyAssets, FlameAssets, FlameEmitter, GameEntity, Health, PLAYER_MAX_HEALTH, Player,
-    PlayerHealthBarFill, ProjectileAssets, ProjectileWeapon, SHIP_EXHAUST_OFFSET, STAR_COUNT,
-    STAR_FIELD_HALF_SIZE, Ship, Star, Thrust, TurretHardpoint, Velocity,
+    EnemyAssets, FlameAssets, FlameEmitter, GameEntity, Health, MINIMAP_DOT_SIZE, MINIMAP_SIZE,
+    MinimapRoot, MinimapState, PLAYER_MAX_HEALTH, Player, PlayerHealthBarFill, ProjectileAssets,
+    ProjectileWeapon, SHIP_EXHAUST_OFFSET, STAR_COUNT, STAR_FIELD_HALF_SIZE, Ship, Star, Thrust,
+    TurretHardpoint, Velocity,
 };
 use crate::config::GameSession;
 
@@ -59,6 +60,7 @@ pub(crate) fn spawn_game_world(
     mut camera: Single<&mut Transform, With<Camera2d>>,
 ) {
     commands.insert_resource(GameSession::default());
+    commands.insert_resource(MinimapState::default());
     camera.translation.x = 0.0;
     camera.translation.y = 0.0;
 
@@ -85,6 +87,35 @@ pub(crate) fn spawn_game_world(
                 },
                 BackgroundColor(Color::srgb(0.2, 0.9, 0.42)),
                 PlayerHealthBarFill,
+            ));
+        });
+
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                right: px(24),
+                bottom: px(24),
+                width: px(MINIMAP_SIZE),
+                height: px(MINIMAP_SIZE),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.02, 0.05, 0.09, 0.86)),
+            MinimapRoot,
+            GameEntity,
+        ))
+        .with_children(|minimap| {
+            minimap.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px((MINIMAP_SIZE - MINIMAP_DOT_SIZE) * 0.5),
+                    top: px((MINIMAP_SIZE - MINIMAP_DOT_SIZE) * 0.5),
+                    width: px(MINIMAP_DOT_SIZE),
+                    height: px(MINIMAP_DOT_SIZE),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                BackgroundColor(Color::srgb(0.3, 0.9, 1.0)),
             ));
         });
 

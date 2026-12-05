@@ -30,6 +30,28 @@ impl Damageable for Health {
 #[derive(Component)]
 pub(crate) struct PlayerHealthBarFill;
 
+/// Root node for the bottom-right minimap.
+#[derive(Component)]
+pub(crate) struct MinimapRoot;
+
+/// Associates a minimap dot with the enemy entity it represents.
+#[derive(Component)]
+pub(crate) struct EnemyMapDot {
+    /// Enemy currently represented by this dot.
+    pub(crate) enemy: Entity,
+}
+
+/// Cached minimap range and its one-second refresh timer.
+#[derive(Default, Resource)]
+pub(crate) struct MinimapState {
+    /// Seconds accumulated since the last minimap update.
+    pub(crate) elapsed: f32,
+    /// World-space radius represented by the minimap.
+    pub(crate) range: f32,
+    /// Whether the minimap has completed its initial update.
+    pub(crate) initialized: bool,
+}
+
 /// Marks one part of an enemy's hidden-until-damaged health bar.
 #[derive(Component)]
 pub(crate) struct EnemyHealthBar {
@@ -216,6 +238,14 @@ pub(crate) const STAR_FIELD_HALF_SIZE: f32 = 2000.0;
 pub(crate) const SHIP_EXHAUST_OFFSET: f32 = 54.0;
 /// Player's starting and maximum health.
 pub(crate) const PLAYER_MAX_HEALTH: f32 = 100.0;
+/// Minimap panel width and height in UI pixels.
+pub(crate) const MINIMAP_SIZE: f32 = 180.0;
+/// Minimum world-space radius represented by the minimap.
+pub(crate) const MINIMAP_MIN_RANGE: f32 = 500.0;
+/// Maximum world-space radius represented by the minimap.
+pub(crate) const MINIMAP_MAX_RANGE: f32 = 2000.0;
+/// Diameter of the player and enemy markers in UI pixels.
+pub(crate) const MINIMAP_DOT_SIZE: f32 = 8.0;
 
 #[cfg(test)]
 mod tests {
