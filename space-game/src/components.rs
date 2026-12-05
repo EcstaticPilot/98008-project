@@ -14,6 +14,21 @@ pub(crate) struct GameEntity;
 
 #[derive(Component)]
 pub(crate) struct EnemyShip {
+    pub(crate) attack_style: EnemyAttackStyle,
+    pub(crate) flyby_side: f32,
+    pub(crate) flyby_passing: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EnemyAttackStyle {
+    HoldDistance,
+    Charge,
+    FlyBy,
+}
+
+#[derive(Component)]
+pub(crate) struct EnemyTurret {
+    pub(crate) side: f32,
     pub(crate) fire_cooldown: f32,
 }
 
@@ -38,6 +53,12 @@ pub(crate) struct Velocity(pub(crate) Vec3);
 
 #[derive(Component)]
 pub(crate) struct Thrust(pub(crate) f32);
+
+#[derive(Component)]
+pub(crate) struct FlameEmitter {
+    pub(crate) exhaust_offset: f32,
+    pub(crate) spawn_accumulator: f32,
+}
 
 #[derive(Component)]
 pub(crate) struct FlameParticle {
@@ -72,8 +93,11 @@ pub(crate) struct ProjectileAssets {
 
 #[derive(Resource)]
 pub(crate) struct EnemyAssets {
-    pub(crate) ship_mesh: Handle<Mesh>,
-    pub(crate) ship_material: Handle<ColorMaterial>,
+    pub(crate) ship_image: Handle<Image>,
+    pub(crate) turret_mesh: Handle<Mesh>,
+    pub(crate) turret_barrel_mesh: Handle<Mesh>,
+    pub(crate) turret_material: Handle<ColorMaterial>,
+    pub(crate) turret_barrel_material: Handle<ColorMaterial>,
     pub(crate) projectile_mesh: Handle<Mesh>,
     pub(crate) projectile_material: Handle<ColorMaterial>,
 }

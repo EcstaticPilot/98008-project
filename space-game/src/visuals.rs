@@ -1,8 +1,8 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    FlameAssets, FlameParticle, GameEntity, Player, SHIP_EXHAUST_OFFSET, STAR_FIELD_HALF_SIZE,
-    Star, Thrust, Velocity,
+    FlameAssets, FlameEmitter, FlameParticle, GameEntity, Player, STAR_FIELD_HALF_SIZE, Star,
+    Thrust, Velocity,
 };
 
 fn random_unit(state: &mut u64) -> f32 {
@@ -18,51 +18,55 @@ fn random_unit(state: &mut u64) -> f32 {
 pub(crate) fn emit_flames(
     mut commands: Commands,
     flame_assets: Res<FlameAssets>,
-    player: Single<(&Transform, &Velocity, &Thrust), With<Player>>,
+    mut ships: Query<(&Transform, &Velocity, &Thrust, &mut FlameEmitter)>,
     time: Res<Time>,
-    mut spawn_accumulator: Local<f32>,
     mut random_state: Local<u64>,
 ) {
-    let thrust = player.2.0;
-    *spawn_accumulator += thrust.abs() * 36.0 * time.delta_secs();
-    while *spawn_accumulator >= 1.0 {
-        *spawn_accumulator -= 1.0;
+    for (transform, velocity, ship_thrust, mut emitter) in &mut ships {
+        let thrust = ship_thrust.0;
+        emitter.spawn_accumulator += thrust.abs() * 36.0 * time.delta_secs();
+        while emitter.spawn_accumulator >= 1.0 {
+            emitter.spawn_accumulator -= 1.0;
 
-        let forward = player.0.rotation * Vec3::Y;
-        let exhaust_direction = -forward * thrust.signum();
-        let side_direction = Vec3::new(forward.y, -forward.x, 0.0);
-        let random = |state: &mut u64, min: f32, max: f32| min + (max - min) * random_unit(state);
-        let size = Vec2::new(
-            random(&mut random_state, 2.5, 5.0),
-            random(&mut random_state, 8.0, 20.0),
-        );
-        let lifetime = random(&mut random_state, 0.14, 0.3);
-        let jitter = random(&mut random_state, -0.22, 0.22);
-        let offset = random(&mut random_state, -4.0, 4.0);
-        let position = player.0.translation - forward * (SHIP_EXHAUST_OFFSET * thrust.signum())
-            + exhaust_direction * random(&mut random_state, 0.0, 5.0)
-            + side_direction * offset;
-        let velocity = player.1.0
-            + exhaust_direction * random(&mut random_state, 90.0, 180.0)
-            + side_direction * random(&mut random_state, -28.0, 28.0);
-        let angle =
-            exhaust_direction.y.atan2(exhaust_direction.x) - std::f32::consts::FRAC_PI_2 + jitter;
-        let material_index = (random_unit(&mut random_state) * 3.0) as usize;
+            let forward = transform.rotation * Vec3::Y;
+            let exhaust_direction = -forward * thrust.signum();
+            let side_direction = Vec3::new(forward.y, -forward.x, 0.0);
+            let random =
+                |state: &mut u64, min: f32, max: f32| min + (max - min) * random_unit(state);
+            let size = Vec2::new(
+                random(&mut random_state, 2.5, 5.0),
+                random(&mut random_state, 8.0, 20.0),
+            );
+            let lifetime = random(&mut random_state, 0.14, 0.3);
+            let jitter = random(&mut random_state, -0.22, 0.22);
+            let offset = random(&mut random_state, -4.0, 4.0);
+            let position = transform.translation
+                - forward * (emitter.exhaust_offset * thrust.signum())
+                + exhaust_direction * random(&mut random_state, 0.0, 5.0)
+                + side_direction * offset;
+            let particle_velocity = velocity.0
+                + exhaust_direction * random(&mut random_state, 90.0, 180.0)
+                + side_direction * random(&mut random_state, -28.0, 28.0);
+            let angle = exhaust_direction.y.atan2(exhaust_direction.x)
+                - std::f32::consts::FRAC_PI_2
+                + jitter;
+            let material_index = (random_unit(&mut random_state) * 3.0) as usize;
 
-        commands.spawn((
-            Mesh2d(flame_assets.mesh.clone()),
-            MeshMaterial2d(flame_assets.materials[material_index].clone()),
-            Transform::from_translation(position.with_z(-0.25))
-                .with_rotation(Quat::from_rotation_z(angle))
-                .with_scale(Vec3::new(size.x, size.y, 1.0)),
-            Velocity(velocity),
-            GameEntity,
-            FlameParticle {
-                age: 0.0,
-                lifetime,
-                size,
-            },
-        ));
+            commands.spawn((
+                Mesh2d(flame_assets.mesh.clone()),
+                MeshMaterial2d(flame_assets.materials[material_index].clone()),
+                Transform::from_translation(position.with_z(-0.25))
+                    .with_rotation(Quat::from_rotation_z(angle))
+                    .with_scale(Vec3::new(size.x, size.y, 1.0)),
+                Velocity(particle_velocity),
+                GameEntity,
+                FlameParticle {
+                    age: 0.0,
+                    lifetime,
+                    size,
+                },
+            ));
+        }
     }
 }
 

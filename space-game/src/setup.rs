@@ -1,14 +1,16 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    EnemyAssets, FlameAssets, GameEntity, Health, Player, ProjectileAssets, ProjectileWeapon,
-    STAR_COUNT, STAR_FIELD_HALF_SIZE, Ship, Star, Thrust, TurretHardpoint, Velocity,
+    EnemyAssets, FlameAssets, FlameEmitter, GameEntity, Health, Player, ProjectileAssets,
+    ProjectileWeapon, SHIP_EXHAUST_OFFSET, STAR_COUNT, STAR_FIELD_HALF_SIZE, Ship, Star, Thrust,
+    TurretHardpoint, Velocity,
 };
 
 pub(crate) fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
+    asset_server: Res<AssetServer>,
 ) {
     commands.spawn(Camera2d);
 
@@ -25,14 +27,13 @@ pub(crate) fn setup(
         material: materials.add(Color::srgb(0.25, 0.95, 1.0)),
     });
     commands.insert_resource(EnemyAssets {
-        ship_mesh: meshes.add(Triangle2d::new(
-            Vec2::new(0.0, 28.0),
-            Vec2::new(-20.0, -18.0),
-            Vec2::new(20.0, -18.0),
-        )),
-        ship_material: materials.add(Color::srgb(0.9, 0.16, 0.2)),
+        ship_image: asset_server.load("enemy.png"),
+        turret_mesh: meshes.add(Circle::new(6.0)),
+        turret_barrel_mesh: meshes.add(Rectangle::new(15.0, 3.5)),
+        turret_material: materials.add(Color::srgb(0.12, 0.2, 0.29)),
+        turret_barrel_material: materials.add(Color::srgb(0.83, 0.27, 0.43)),
         projectile_mesh: meshes.add(Rectangle::new(7.0, 14.0)),
-        projectile_material: materials.add(Color::srgb(1.0, 0.3, 0.08)),
+        projectile_material: materials.add(Color::srgb(1.0, 0.3, 0.48)),
     });
 }
 
@@ -75,6 +76,10 @@ pub(crate) fn spawn_game_world(
             Health(100.0),
             Velocity(Vec3::ZERO),
             Thrust(0.0),
+            FlameEmitter {
+                exhaust_offset: SHIP_EXHAUST_OFFSET,
+                spawn_accumulator: 0.0,
+            },
             GameEntity,
         ))
         .id();
