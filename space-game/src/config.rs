@@ -41,6 +41,22 @@ pub(crate) struct GameConfig {
     pub(crate) player_projectile_damage: f32,
     /// Seconds between player turret shots.
     pub(crate) player_projectile_fire_interval_seconds: f32,
+    /// Laser damage per hit.
+    pub(crate) laser_projectile_damage: f32,
+    /// Laser speed in world units per second.
+    pub(crate) laser_projectile_speed: f32,
+    /// Seconds between laser shots.
+    pub(crate) laser_fire_interval_seconds: f32,
+    /// Homing missile damage per hit.
+    pub(crate) homing_missile_damage: f32,
+    /// Homing missile speed in world units per second.
+    pub(crate) homing_missile_speed: f32,
+    /// Homing missile steering rate in radians per second.
+    pub(crate) homing_missile_turn_rate: f32,
+    /// Maximum distance from the player for a missile target lock.
+    pub(crate) homing_missile_lock_range: f32,
+    /// Seconds between homing missile launches.
+    pub(crate) homing_missile_fire_interval_seconds: f32,
     /// Enemy projectile speed in world units per second.
     pub(crate) enemy_projectile_speed: f32,
     /// Damage dealt by an enemy projectile.
@@ -108,6 +124,14 @@ impl Default for GameConfig {
             player_projectile_speed: 500.0,
             player_projectile_damage: 20.0,
             player_projectile_fire_interval_seconds: 0.5,
+            laser_projectile_damage: 4.0,
+            laser_projectile_speed: 1000.0,
+            laser_fire_interval_seconds: 0.1,
+            homing_missile_damage: 45.0,
+            homing_missile_speed: 320.0,
+            homing_missile_turn_rate: 2.4,
+            homing_missile_lock_range: 1500.0,
+            homing_missile_fire_interval_seconds: 2.0,
             enemy_projectile_speed: 360.0,
             enemy_projectile_damage: 12.0,
             enemy_waves: vec![
@@ -180,6 +204,13 @@ impl GameConfig {
             self.player_projectile_speed,
             self.player_projectile_damage,
             self.player_projectile_fire_interval_seconds,
+            self.laser_projectile_damage,
+            self.laser_projectile_speed,
+            self.laser_fire_interval_seconds,
+            self.homing_missile_damage,
+            self.homing_missile_speed,
+            self.homing_missile_turn_rate,
+            self.homing_missile_fire_interval_seconds,
             self.enemy_projectile_speed,
             self.enemy_projectile_damage,
         ];
@@ -190,6 +221,12 @@ impl GameConfig {
             return Err(ConfigError::Invalid(
                 "projectile range, speed, damage, and firing interval must be finite and positive"
                     .to_owned(),
+            ));
+        }
+
+        if !self.homing_missile_lock_range.is_finite() || self.homing_missile_lock_range <= 0.0 {
+            return Err(ConfigError::Invalid(
+                "homing missile lock range must be finite and positive".to_owned(),
             ));
         }
 
@@ -287,9 +324,36 @@ mod tests {
     }
 
     #[test]
+    fn invalid_homing_missile_lock_range_is_rejected() {
+        let config = GameConfig {
+            homing_missile_lock_range: 0.0,
+            ..GameConfig::default()
+        };
+
+        assert!(config.validate().is_err());
+    }
+
+    #[test]
+    fn new_weapon_profiles_have_distinct_firing_styles() {
+        let config = GameConfig::default();
+
+        assert!(config.laser_projectile_speed > config.player_projectile_speed);
+        assert!(config.laser_projectile_damage < config.player_projectile_damage);
+        assert!(
+            config.laser_fire_interval_seconds < config.player_projectile_fire_interval_seconds
+        );
+        assert!(config.homing_missile_speed < config.player_projectile_speed);
+        assert!(config.homing_missile_damage > config.player_projectile_damage);
+        assert!(
+            config.homing_missile_fire_interval_seconds
+                > config.player_projectile_fire_interval_seconds
+        );
+    }
+
+    #[test]
     fn json_configuration_overrides_selected_defaults() {
         let config: GameConfig = serde_json::from_str(
-            r#"{"window_width":1600,"projectile_max_range":3600.0,"player_projectile_speed":650.0,"enemy_waves":[{"starts_after_seconds":0.0,"spawn_interval_seconds":2.5,"max_enemies":4}]}"#,
+            r#"{"window_width":1600,"projectile_max_range":3600.0,"player_projectile_speed":650.0,"laser_fire_interval_seconds":0.08,"homing_missile_turn_rate":3.0,"homing_missile_lock_range":1200.0,"enemy_waves":[{"starts_after_seconds":0.0,"spawn_interval_seconds":2.5,"max_enemies":4}]}"#,
         )
         .expect("valid JSON should deserialize using defaults for omitted fields");
         config.validate().expect("configuration should be valid");
@@ -300,6 +364,9 @@ mod tests {
         assert_eq!(config.crate_spawn_max_distance, 5000.0);
         assert_eq!(config.projectile_max_range, 3600.0);
         assert_eq!(config.player_projectile_speed, 650.0);
+        assert_eq!(config.laser_fire_interval_seconds, 0.08);
+        assert_eq!(config.homing_missile_turn_rate, 3.0);
+        assert_eq!(config.homing_missile_lock_range, 1200.0);
         assert_eq!(config.enemy_waves[0].spawn_interval_seconds, 2.5);
     }
 
@@ -313,5 +380,8 @@ mod tests {
         assert_eq!(config.crate_spawn_min_distance, 3000.0);
         assert_eq!(config.crate_spawn_max_distance, 5000.0);
         assert_eq!(config.projectile_max_range, 3000.0);
+        assert_eq!(config.laser_projectile_speed, 1000.0);
+        assert_eq!(config.homing_missile_fire_interval_seconds, 2.0);
+        assert_eq!(config.homing_missile_lock_range, 1500.0);
     }
 }

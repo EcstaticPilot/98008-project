@@ -6,10 +6,41 @@ use bevy::prelude::*;
 #[derive(Component)]
 pub(crate) struct Player;
 
+/// Weapon available to the player during a run.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum WeaponChoice {
+    /// Fast-firing, high-velocity laser.
+    #[default]
+    Laser,
+    /// Slow-firing homing missile.
+    Missile,
+}
+
+impl WeaponChoice {
+    /// Human-readable name shown in the title-screen selection.
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Laser => "Laser",
+            Self::Missile => "Missile",
+        }
+    }
+}
+
+/// Weapon selected from the title screen and used for the next run.
+#[derive(Default, Resource)]
+pub(crate) struct PlayerWeaponSelection(pub(crate) WeaponChoice);
+
 /// Current health points for a combatant.
 #[derive(Component)]
 pub(crate) struct Health(
     /// Remaining health points.
+    pub(crate) f32,
+);
+
+/// Maximum health capacity for the player, including upgrades.
+#[derive(Component)]
+pub(crate) struct PlayerMaxHealth(
+    /// Current maximum health.
     pub(crate) f32,
 );
 
@@ -82,6 +113,10 @@ pub(crate) struct CaptureCrate {
 #[derive(Component)]
 pub(crate) struct CrateProgressLabel;
 
+/// Marks a crate that should grant its drops after opening.
+#[derive(Component)]
+pub(crate) struct CrateRewardPending;
+
 /// Top-of-screen panel shown while the player is inside a crate capture area.
 #[derive(Component)]
 pub(crate) struct CrateCaptureHud;
@@ -89,6 +124,10 @@ pub(crate) struct CrateCaptureHud;
 /// Percentage text displayed by the crate capture HUD panel.
 #[derive(Component)]
 pub(crate) struct CrateCaptureHudText;
+
+/// Marks the left-side panel listing collected upgrades.
+#[derive(Component)]
+pub(crate) struct UpgradeHudText;
 
 /// Marks enemies spawned to defend a crate while it is being captured.
 #[derive(Component)]
@@ -255,13 +294,46 @@ pub(crate) struct ProjectileWeapon {
     pub(crate) cooldown: f32,
 }
 
-/// Player projectile rendering assets.
+/// Cooldown state for a high-rate laser mount.
+#[derive(Component)]
+pub(crate) struct LaserWeapon {
+    /// Seconds until the mount can fire again.
+    pub(crate) cooldown: f32,
+}
+
+/// Cooldown state for a homing missile launcher.
+#[derive(Component)]
+pub(crate) struct HomingMissileWeapon {
+    /// Seconds until the launcher can fire again.
+    pub(crate) cooldown: f32,
+}
+
+/// Guidance parameters for an active homing missile.
+#[derive(Component)]
+pub(crate) struct HomingMissile {
+    /// Enemy entity acquired when this missile was fired.
+    pub(crate) target: Entity,
+    /// Target flight speed in world units per second.
+    pub(crate) speed: f32,
+    /// Maximum steering rate in radians per second.
+    pub(crate) turn_rate: f32,
+}
+
+/// Player projectile, laser, and homing-missile rendering assets.
 #[derive(Resource)]
 pub(crate) struct ProjectileAssets {
     /// Shared projectile rectangle.
     pub(crate) mesh: Handle<Mesh>,
     /// Player projectile material.
     pub(crate) material: Handle<ColorMaterial>,
+    /// Thin mesh used for laser shots.
+    pub(crate) laser_mesh: Handle<Mesh>,
+    /// Bright material used for laser shots.
+    pub(crate) laser_material: Handle<ColorMaterial>,
+    /// Mesh used for homing missiles.
+    pub(crate) missile_mesh: Handle<Mesh>,
+    /// Material used for homing missiles.
+    pub(crate) missile_material: Handle<ColorMaterial>,
 }
 
 /// Enemy sprite, turret, health-bar, and projectile rendering assets.

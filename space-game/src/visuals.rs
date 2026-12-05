@@ -6,8 +6,8 @@ use crate::components::{
     CaptureCrate, CrateMapArrow, CrateMapDot, DamageFlash, ENEMY_HEALTH_BAR_FILL_Z, EnemyHealthBar,
     EnemyMapDot, EnemyShip, FlameAssets, FlameEmitter, FlameParticle, GameEntity, Health,
     MINIMAP_DOT_SIZE, MINIMAP_MAX_RANGE, MINIMAP_MIN_RANGE, MINIMAP_SIZE, MinimapRoot,
-    MinimapState, PLAYER_MAX_HEALTH, Player, PlayerHealthBarFill, STAR_FIELD_HALF_SIZE, Star,
-    Thrust, Velocity,
+    MinimapState, Player, PlayerHealthBarFill, PlayerMaxHealth, STAR_FIELD_HALF_SIZE, Star, Thrust,
+    Velocity,
 };
 
 const ENEMY_HEALTH_BAR_WIDTH: f32 = 66.0;
@@ -125,7 +125,7 @@ pub(crate) fn update_starfield(
 /// Updates the player HUD and damaged enemy health bars.
 #[allow(clippy::type_complexity)]
 pub(crate) fn update_health_bars(
-    player: Single<&Health, With<Player>>,
+    player: Single<(&Health, &PlayerMaxHealth), With<Player>>,
     mut player_bar: Single<(&mut Node, &mut BackgroundColor), With<PlayerHealthBarFill>>,
     enemies: Query<(&Transform, &Health), (With<EnemyShip>, Without<EnemyHealthBar>)>,
     mut enemy_bars: Query<
@@ -133,7 +133,7 @@ pub(crate) fn update_health_bars(
         (With<EnemyHealthBar>, Without<EnemyShip>),
     >,
 ) {
-    let player_ratio = health_fraction(player.0, PLAYER_MAX_HEALTH);
+    let player_ratio = health_fraction(player.0.0, player.1.0);
     player_bar.0.width = percent(player_ratio * 100.0);
     player_bar.1.0 = health_color(player_ratio);
 
@@ -611,7 +611,8 @@ mod tests {
         let mut app = App::new();
         app.add_systems(Update, update_health_bars);
 
-        app.world_mut().spawn((Player, Health(40.0)));
+        app.world_mut()
+            .spawn((Player, Health(40.0), PlayerMaxHealth(100.0)));
         let player_bar = app
             .world_mut()
             .spawn((

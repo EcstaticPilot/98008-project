@@ -3,6 +3,7 @@
 use bevy::{math::EulerRot::ZXY, prelude::*};
 
 use crate::components::{Player, PlayerDefeated, Thrust, Velocity};
+use crate::upgrades::PlayerUpgradeEffects;
 
 const CAMERA_FOLLOW_RATE: f32 = 6.0;
 /// Scale applied to the default 2D camera projection.
@@ -22,6 +23,7 @@ pub(crate) fn steer_ship(
         ),
         With<Player>,
     >,
+    upgrades: Res<PlayerUpgradeEffects>,
 ) {
     if ship_transform.3.is_some() {
         return;
@@ -50,8 +52,9 @@ pub(crate) fn steer_ship(
             .clamp(vec3(0.0, 0.0, -0.1), vec3(0.0, 0.0, 0.1));
         ship_transform.1.0 -= clamped_velocity;
     }
-    ship_transform.1.0.y += direction_x * (ship_transform.0.rotation.to_euler(ZXY).0).cos();
-    ship_transform.1.0.x += direction_x * -(ship_transform.0.rotation.to_euler(ZXY).0).sin();
+    let acceleration = direction_x * (1.0 + upgrades.acceleration_bonus);
+    ship_transform.1.0.y += acceleration * (ship_transform.0.rotation.to_euler(ZXY).0).cos();
+    ship_transform.1.0.x += acceleration * -(ship_transform.0.rotation.to_euler(ZXY).0).sin();
     ship_transform.1.0.z += direction_y;
 }
 

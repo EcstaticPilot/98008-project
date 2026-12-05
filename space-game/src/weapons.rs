@@ -3,10 +3,13 @@
 use bevy::prelude::*;
 
 use crate::components::{
-    GameEntity, Player, PlayerDefeated, Projectile, ProjectileAssets, ProjectileFaction,
-    ProjectileWeapon, TurretHardpoint, Velocity,
+    EnemyShip, GameEntity, HomingMissile, HomingMissileWeapon, LaserWeapon, Player, PlayerDefeated,
+    Projectile, ProjectileAssets, ProjectileFaction, ProjectileWeapon, TurretHardpoint, Velocity,
 };
 use crate::config::GameConfig;
+use crate::upgrades::PlayerUpgradeEffects;
+
+const MISSILE_AIM_TOLERANCE: f32 = 100.0;
 
 /// Restricts each side turret to its half-plane and leaves the top turret free.
 fn constrain_turret_angle(angle: f32, hardpoint: TurretHardpoint) -> f32 {
@@ -29,6 +32,52 @@ fn constrain_turret_angle(angle: f32, hardpoint: TurretHardpoint) -> f32 {
     }
 }
 
+fn cursor_world_target(
+    window: &Window,
+    camera: &Camera,
+    camera_transform: &GlobalTransform,
+) -> Option<Vec2> {
+    window.cursor_position().and_then(|cursor_position| {
+        camera
+            .viewport_to_world_2d(camera_transform, cursor_position)
+            .ok()
+    })
+}
+
+fn aim_turret_at_cursor(
+    transform: &mut Transform,
+    hardpoint: TurretHardpoint,
+    ship_transform: &Transform,
+    target: Option<Vec2>,
+) {
+    if let Some(target) = target {
+        let target_local =
+            ship_transform.rotation.inverse() * (target.extend(0.0) - ship_transform.translation);
+        let aim_vector = target_local.truncate() - transform.translation.truncate();
+        if aim_vector.length_squared() > 0.001 {
+            let angle = constrain_turret_angle(aim_vector.y.atan2(aim_vector.x), hardpoint);
+            transform.rotation = Quat::from_rotation_z(angle);
+        }
+    }
+}
+
+fn turret_launch(
+    turret_transform: &Transform,
+    ship_transform: &Transform,
+    ship_velocity: &Velocity,
+    speed: f32,
+) -> (Vec3, Vec3, Quat) {
+    let local_direction = turret_transform.rotation * Vec3::X;
+    let direction = ship_transform.rotation * local_direction;
+    let muzzle_position = ship_transform.translation
+        + ship_transform.rotation * (turret_transform.translation + local_direction * 14.0);
+    let inherited_velocity = Vec3::new(ship_velocity.0.x, ship_velocity.0.y, 0.0);
+    let velocity = inherited_velocity + direction * speed;
+    let rotation =
+        Quat::from_rotation_z(direction.y.atan2(direction.x) - std::f32::consts::FRAC_PI_2);
+    (muzzle_position, velocity, rotation)
+}
+
 /// Aims the player's turrets at the cursor and fires while F is held.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(crate) fn aim_and_fire_turrets(
@@ -44,13 +93,9 @@ pub(crate) fn aim_and_fire_turrets(
     mut turrets: Query<(&mut Transform, &TurretHardpoint, &mut ProjectileWeapon), Without<Player>>,
     projectile_assets: Res<ProjectileAssets>,
     config: Res<GameConfig>,
+    upgrades: Res<PlayerUpgradeEffects>,
 ) {
-    let cursor_target = window.cursor_position().and_then(|cursor_position| {
-        camera
-            .0
-            .viewport_to_world_2d(camera.1, cursor_position)
-            .ok()
-    });
+    let cursor_target = cursor_world_target(&window, camera.0, camera.1);
 
     for (mut transform, hardpoint, mut weapon) in &mut turrets {
         if player.2.is_some() {
@@ -58,15 +103,7 @@ pub(crate) fn aim_and_fire_turrets(
             continue;
         }
 
-        if let Some(target) = cursor_target {
-            let target_local =
-                player.0.rotation.inverse() * (target.extend(0.0) - player.0.translation);
-            let aim_vector = target_local.truncate() - transform.translation.truncate();
-            if aim_vector.length_squared() > 0.001 {
-                let angle = constrain_turret_angle(aim_vector.y.atan2(aim_vector.x), *hardpoint);
-                transform.rotation = Quat::from_rotation_z(angle);
-            }
-        }
+        aim_turret_at_cursor(&mut transform, *hardpoint, player.0, cursor_target);
 
         if !keyboard_input.pressed(KeyCode::KeyF) {
             weapon.cooldown = 0.0;
@@ -76,15 +113,15 @@ pub(crate) fn aim_and_fire_turrets(
         if weapon.cooldown > 0.0 {
             continue;
         }
-        weapon.cooldown = config.player_projectile_fire_interval_seconds;
+        let upgrade_multiplier = 1.0 + upgrades.fire_rate_bonus;
+        weapon.cooldown = config.player_projectile_fire_interval_seconds / upgrade_multiplier;
 
-        let local_direction = transform.rotation * Vec3::X;
-        let direction = player.0.rotation * local_direction;
-        let muzzle_position = player.0.translation
-            + player.0.rotation * (transform.translation + local_direction * 14.0);
-        let inherited_velocity = Vec3::new(player.1.0.x, player.1.0.y, 0.0);
-        let projectile_rotation =
-            Quat::from_rotation_z(direction.y.atan2(direction.x) - std::f32::consts::FRAC_PI_2);
+        let (muzzle_position, velocity, projectile_rotation) = turret_launch(
+            &transform,
+            player.0,
+            player.1,
+            config.player_projectile_speed * (1.0 + upgrades.projectile_speed_bonus),
+        );
 
         commands.spawn((
             Mesh2d(projectile_assets.mesh.clone()),
@@ -95,10 +132,211 @@ pub(crate) fn aim_and_fire_turrets(
                 origin: muzzle_position.truncate(),
             },
             GameEntity,
-            Velocity(inherited_velocity + direction * config.player_projectile_speed),
+            Velocity(velocity),
             Transform::from_translation(muzzle_position).with_rotation(projectile_rotation),
         ));
     }
+}
+
+/// Fires fast, low-damage laser shots from any turret explicitly given a laser.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub(crate) fn aim_and_fire_laser_turrets(
+    keyboard_input: Res<ButtonInput<KeyCode>>,
+    mut commands: Commands,
+    time: Res<Time>,
+    window: Single<&Window>,
+    camera: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
+    player: Single<
+        (&Transform, &Velocity, Option<&PlayerDefeated>),
+        (With<Player>, Without<TurretHardpoint>),
+    >,
+    mut turrets: Query<(&mut Transform, &TurretHardpoint, &mut LaserWeapon), Without<Player>>,
+    projectile_assets: Res<ProjectileAssets>,
+    config: Res<GameConfig>,
+    upgrades: Res<PlayerUpgradeEffects>,
+) {
+    let cursor_target = cursor_world_target(&window, camera.0, camera.1);
+
+    for (mut transform, hardpoint, mut weapon) in &mut turrets {
+        if player.2.is_some() {
+            weapon.cooldown = 0.0;
+            continue;
+        }
+        aim_turret_at_cursor(&mut transform, *hardpoint, player.0, cursor_target);
+        if !keyboard_input.pressed(KeyCode::KeyF) {
+            weapon.cooldown = 0.0;
+            continue;
+        }
+        weapon.cooldown -= time.delta_secs();
+        if weapon.cooldown > 0.0 {
+            continue;
+        }
+        let upgrade_multiplier = 1.0 + upgrades.fire_rate_bonus;
+        weapon.cooldown = config.laser_fire_interval_seconds / upgrade_multiplier;
+
+        let (muzzle_position, velocity, rotation) = turret_launch(
+            &transform,
+            player.0,
+            player.1,
+            config.laser_projectile_speed * (1.0 + upgrades.projectile_speed_bonus),
+        );
+        commands.spawn((
+            Mesh2d(projectile_assets.laser_mesh.clone()),
+            MeshMaterial2d(projectile_assets.laser_material.clone()),
+            Projectile {
+                faction: ProjectileFaction::Player,
+                damage: config.laser_projectile_damage,
+                origin: muzzle_position.truncate(),
+            },
+            GameEntity,
+            Velocity(velocity),
+            Transform::from_translation(muzzle_position).with_rotation(rotation),
+        ));
+    }
+}
+
+/// Fires homing missiles only when the cursor is aimed at an enemy in lock range.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub(crate) fn aim_and_fire_homing_missiles(
+    keyboard_input: Res<ButtonInput<KeyCode>>,
+    mut commands: Commands,
+    time: Res<Time>,
+    window: Single<&Window>,
+    camera: Single<(&Camera, &GlobalTransform), With<Camera2d>>,
+    player: Single<
+        (&Transform, &Velocity, Option<&PlayerDefeated>),
+        (With<Player>, Without<TurretHardpoint>),
+    >,
+    mut turrets: Query<
+        (&mut Transform, &TurretHardpoint, &mut HomingMissileWeapon),
+        Without<Player>,
+    >,
+    enemies: Query<(Entity, &Transform), With<EnemyShip>>,
+    projectile_assets: Res<ProjectileAssets>,
+    config: Res<GameConfig>,
+    upgrades: Res<PlayerUpgradeEffects>,
+) {
+    let cursor_target = cursor_world_target(&window, camera.0, camera.1);
+    let locked_target = missile_target_under_cursor(
+        player.0.translation.truncate(),
+        cursor_target,
+        enemies
+            .iter()
+            .map(|(entity, transform)| (entity, transform.translation.truncate())),
+        config.homing_missile_lock_range,
+    );
+
+    for (mut transform, hardpoint, mut weapon) in &mut turrets {
+        if player.2.is_some() {
+            weapon.cooldown = 0.0;
+            continue;
+        }
+        aim_turret_at_cursor(&mut transform, *hardpoint, player.0, cursor_target);
+        if !keyboard_input.pressed(KeyCode::KeyF) {
+            weapon.cooldown = 0.0;
+            continue;
+        }
+        weapon.cooldown = (weapon.cooldown - time.delta_secs()).max(0.0);
+        if weapon.cooldown > 0.0 {
+            continue;
+        }
+        let Some(target) = locked_target else {
+            continue;
+        };
+        let upgrade_multiplier = 1.0 + upgrades.fire_rate_bonus;
+        weapon.cooldown = config.homing_missile_fire_interval_seconds / upgrade_multiplier;
+
+        let (muzzle_position, velocity, rotation) = turret_launch(
+            &transform,
+            player.0,
+            player.1,
+            config.homing_missile_speed * (1.0 + upgrades.projectile_speed_bonus),
+        );
+        commands.spawn((
+            Mesh2d(projectile_assets.missile_mesh.clone()),
+            MeshMaterial2d(projectile_assets.missile_material.clone()),
+            Projectile {
+                faction: ProjectileFaction::Player,
+                damage: config.homing_missile_damage,
+                origin: muzzle_position.truncate(),
+            },
+            HomingMissile {
+                target,
+                speed: velocity.length(),
+                turn_rate: config.homing_missile_turn_rate,
+            },
+            GameEntity,
+            Velocity(velocity),
+            Transform::from_translation(muzzle_position).with_rotation(rotation),
+        ));
+    }
+}
+
+/// Guides each missile toward its acquired target without exceeding its turn rate.
+#[allow(clippy::type_complexity)]
+pub(crate) fn guide_homing_missiles(
+    time: Res<Time>,
+    mut missiles: Query<
+        (&mut Transform, &mut Velocity, &HomingMissile),
+        (With<HomingMissile>, Without<EnemyShip>),
+    >,
+    enemies: Query<&Transform, (With<EnemyShip>, Without<HomingMissile>)>,
+) {
+    let delta = time.delta_secs();
+    for (mut transform, mut velocity, missile) in &mut missiles {
+        let Ok(target) = enemies.get(missile.target) else {
+            continue;
+        };
+        let new_velocity = homing_velocity(
+            velocity.0.truncate(),
+            (target.translation - transform.translation).truncate(),
+            missile.speed,
+            missile.turn_rate * delta,
+        );
+        velocity.0 = new_velocity.extend(0.0);
+        let angle = new_velocity.y.atan2(new_velocity.x) - std::f32::consts::FRAC_PI_2;
+        transform.rotation = Quat::from_rotation_z(angle);
+    }
+}
+
+fn missile_target_under_cursor(
+    player_position: Vec2,
+    cursor_target: Option<Vec2>,
+    enemies: impl Iterator<Item = (Entity, Vec2)>,
+    max_lock_range: f32,
+) -> Option<Entity> {
+    let cursor_target = cursor_target?;
+    let max_range_squared = max_lock_range * max_lock_range;
+    let aim_tolerance_squared = MISSILE_AIM_TOLERANCE * MISSILE_AIM_TOLERANCE;
+
+    enemies
+        .filter(|(_, position)| {
+            position.distance_squared(player_position) <= max_range_squared
+                && position.distance_squared(cursor_target) <= aim_tolerance_squared
+        })
+        .min_by(|(_, left), (_, right)| {
+            left.distance_squared(cursor_target)
+                .total_cmp(&right.distance_squared(cursor_target))
+        })
+        .map(|(entity, _)| entity)
+}
+
+fn homing_velocity(current_velocity: Vec2, target_offset: Vec2, speed: f32, max_turn: f32) -> Vec2 {
+    if target_offset.length_squared() <= f32::EPSILON || speed <= 0.0 {
+        return current_velocity;
+    }
+    let current_direction = if current_velocity.length_squared() > f32::EPSILON {
+        current_velocity.normalize()
+    } else {
+        Vec2::Y
+    };
+    let current_angle = current_direction.y.atan2(current_direction.x);
+    let desired_angle = target_offset.y.atan2(target_offset.x);
+    let angle_delta = (desired_angle - current_angle + std::f32::consts::PI)
+        .rem_euclid(std::f32::consts::TAU)
+        - std::f32::consts::PI;
+    let angle = current_angle + angle_delta.clamp(-max_turn.max(0.0), max_turn.max(0.0));
+    Vec2::from_angle(angle) * speed
 }
 
 /// Removes projectiles that travel too far from the player.
@@ -125,6 +363,8 @@ fn projectile_exceeded_range(position: Vec2, origin: Vec2, max_range: f32) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::components::EnemyAttackStyle;
+    use std::time::Duration;
 
     #[test]
     fn projectiles_are_removed_only_after_the_configured_range() {
@@ -158,6 +398,98 @@ mod tests {
 
         assert!(app.world().get::<Projectile>(in_range).is_some());
         assert!(app.world().get::<Projectile>(out_of_range).is_none());
+    }
+
+    #[test]
+    fn homing_missile_turns_toward_enemy_at_its_configured_rate() {
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.add_systems(Update, guide_homing_missiles);
+        let target = app
+            .world_mut()
+            .spawn((
+                EnemyShip {
+                    attack_style: EnemyAttackStyle::Charge,
+                    flyby_side: 1.0,
+                    flyby_passing: false,
+                    has_seen_player: false,
+                },
+                Transform::from_xyz(1000.0, 0.0, 0.0),
+            ))
+            .id();
+        app.world_mut().spawn((
+            EnemyShip {
+                attack_style: EnemyAttackStyle::HoldDistance,
+                flyby_side: 1.0,
+                flyby_passing: false,
+                has_seen_player: false,
+            },
+            Transform::from_xyz(0.0, 100.0, 0.0),
+        ));
+        let missile = app
+            .world_mut()
+            .spawn((
+                HomingMissile {
+                    target,
+                    speed: 320.0,
+                    turn_rate: 1.0,
+                },
+                Transform::default(),
+                Velocity(Vec3::Y * 320.0),
+            ))
+            .id();
+
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_secs(1));
+        app.update();
+
+        let velocity = app.world().get::<Velocity>(missile).unwrap().0.truncate();
+        assert!(velocity.x > 0.0);
+        assert!(velocity.y > 0.0);
+        assert!((velocity.length() - 320.0).abs() < 1e-4);
+        assert!((velocity.y.atan2(velocity.x) - (std::f32::consts::FRAC_PI_2 - 1.0)).abs() < 1e-4);
+    }
+
+    #[test]
+    fn missile_lock_requires_aim_and_respects_maximum_range() {
+        let mut world = World::new();
+        let aimed_target = world.spawn_empty().id();
+        let out_of_range_target = world.spawn_empty().id();
+        let outside_aim_tolerance = world.spawn_empty().id();
+
+        assert_eq!(
+            missile_target_under_cursor(
+                Vec2::ZERO,
+                Some(Vec2::new(700.0, 0.0)),
+                [
+                    (aimed_target, Vec2::new(750.0, 0.0)),
+                    (out_of_range_target, Vec2::new(1100.0, 0.0)),
+                    (outside_aim_tolerance, Vec2::new(700.0, 101.0)),
+                ]
+                .into_iter(),
+                1000.0,
+            ),
+            Some(aimed_target)
+        );
+        assert_eq!(
+            missile_target_under_cursor(
+                Vec2::ZERO,
+                None,
+                [(aimed_target, Vec2::new(750.0, 0.0))].into_iter(),
+                1000.0,
+            ),
+            None
+        );
+        assert_eq!(
+            missile_target_under_cursor(
+                Vec2::ZERO,
+                Some(Vec2::new(1100.0, 0.0)),
+                [(out_of_range_target, Vec2::new(1100.0, 0.0))].into_iter(),
+                1000.0,
+            ),
+            None
+        );
     }
 
     #[test]

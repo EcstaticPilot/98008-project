@@ -4,7 +4,7 @@ use bevy::prelude::*;
 
 use crate::components::{
     CaptureCrate, CrateAssets, CrateCaptureHud, CrateCaptureHudText, CrateDefender,
-    CrateProgressLabel, EnemyAssets, GameEntity, MinimapState, Player,
+    CrateProgressLabel, CrateRewardPending, EnemyAssets, GameEntity, MinimapState, Player,
 };
 use crate::config::GameConfig;
 use crate::enemy;
@@ -212,10 +212,8 @@ pub(crate) fn update_crate_progress(
         if capture.progress >= 1.0 {
             capture.opened = true;
             capture.cleanup_timer = OPENED_CRATE_LIFETIME_SECONDS;
+            commands.entity(entity).insert(CrateRewardPending);
             info!("Supply crate opened");
-
-            // TODO: Have the future upgrade system award an upgrade here.
-            // Keep upgrade selection and application out of this capture system.
         }
 
         progress_by_crate.push((entity, capture.progress, capture.is_capturing));
@@ -441,6 +439,11 @@ mod tests {
         let capture = app.world().get::<CaptureCrate>(crate_entity).unwrap();
         assert_eq!(capture.progress, 1.0);
         assert!(capture.opened);
+        assert!(
+            app.world()
+                .get::<CrateRewardPending>(crate_entity)
+                .is_some()
+        );
     }
 
     #[test]

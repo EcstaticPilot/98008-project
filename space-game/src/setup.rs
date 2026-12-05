@@ -4,10 +4,11 @@ use bevy::prelude::*;
 
 use crate::components::{
     CrateAssets, CrateCaptureHud, CrateCaptureHudText, CrateMapArrow, EnemyAssets, FlameAssets,
-    FlameEmitter, GameEntity, Health, MINIMAP_DOT_SIZE, MINIMAP_SIZE, MinimapRoot, MinimapState,
-    PLAYER_MAX_HEALTH, Player, PlayerHealthBarFill, ProjectileAssets, ProjectileWeapon,
-    SHIP_EXHAUST_OFFSET, STAR_COUNT, STAR_FIELD_HALF_SIZE, Ship, Star, Thrust, TurretHardpoint,
-    Velocity,
+    FlameEmitter, GameEntity, Health, HomingMissileWeapon, LaserWeapon, MINIMAP_DOT_SIZE,
+    MINIMAP_SIZE, MinimapRoot, MinimapState, PLAYER_MAX_HEALTH, Player, PlayerHealthBarFill,
+    PlayerMaxHealth, PlayerWeaponSelection, ProjectileAssets, SHIP_EXHAUST_OFFSET, STAR_COUNT,
+    STAR_FIELD_HALF_SIZE, Ship, Star, Thrust, TurretHardpoint, UpgradeHudText, Velocity,
+    WeaponChoice,
 };
 use crate::config::GameSession;
 
@@ -37,6 +38,10 @@ pub(crate) fn setup(
     commands.insert_resource(ProjectileAssets {
         mesh: meshes.add(Rectangle::new(6.0, 18.0)),
         material: materials.add(Color::srgb(0.25, 0.95, 1.0)),
+        laser_mesh: meshes.add(Rectangle::new(3.0, 28.0)),
+        laser_material: materials.add(Color::srgb(0.65, 1.0, 1.0)),
+        missile_mesh: meshes.add(Rectangle::new(10.0, 22.0)),
+        missile_material: materials.add(Color::srgb(1.0, 0.52, 0.16)),
     });
     commands.insert_resource(EnemyAssets {
         ship_image: asset_server.load("enemy.png"),
@@ -67,6 +72,7 @@ pub(crate) fn spawn_game_world(
     mut materials: ResMut<Assets<ColorMaterial>>,
     asset_server: Res<AssetServer>,
     mut camera: Single<&mut Transform, With<Camera2d>>,
+    weapon_selection: Res<PlayerWeaponSelection>,
 ) {
     commands.insert_resource(GameSession::default());
     commands.insert_resource(MinimapState::default());
@@ -181,6 +187,26 @@ pub(crate) fn spawn_game_world(
             ));
         });
 
+    commands.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(24),
+            top: px(64),
+            width: px(300),
+            padding: UiRect::all(px(10)),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.02, 0.05, 0.09, 0.86)),
+        Text::new("UPGRADES\nNone collected yet"),
+        TextFont {
+            font_size: FontSize::Px(16.0),
+            ..default()
+        },
+        TextColor(Color::WHITE),
+        UpgradeHudText,
+        GameEntity,
+    ));
+
     let star_mesh = meshes.add(Circle::new(1.0));
     let star_material = materials.add(Color::srgb(0.8, 0.9, 1.0));
     for index in 0..STAR_COUNT {
@@ -208,6 +234,7 @@ pub(crate) fn spawn_game_world(
             Ship,
             Player,
             Health(PLAYER_MAX_HEALTH),
+            PlayerMaxHealth(PLAYER_MAX_HEALTH),
             Velocity(Vec3::ZERO),
             Thrust(0.0),
             FlameEmitter {
@@ -238,27 +265,33 @@ pub(crate) fn spawn_game_world(
                 std::f32::consts::FRAC_PI_2,
             ),
         ] {
-            parent
-                .spawn((
-                    Mesh2d(mount_mesh.clone()),
-                    MeshMaterial2d(mount_material.clone()),
-                    Transform::from_translation(translation)
-                        .with_rotation(Quat::from_rotation_z(angle)),
-                    position,
-                    ProjectileWeapon { cooldown: 0.0 },
-                ))
-                .with_children(|mount| {
-                    mount.spawn((
-                        Mesh2d(mount_core_mesh.clone()),
-                        MeshMaterial2d(mount_core_material.clone()),
-                        Transform::from_xyz(0.0, 0.0, 0.1),
-                    ));
-                    mount.spawn((
-                        Mesh2d(mount_barrel_mesh.clone()),
-                        MeshMaterial2d(mount_barrel_material.clone()),
-                        Transform::from_xyz(9.0, 0.0, 0.2),
-                    ));
-                });
+            let mut mount = parent.spawn((
+                Mesh2d(mount_mesh.clone()),
+                MeshMaterial2d(mount_material.clone()),
+                Transform::from_translation(translation)
+                    .with_rotation(Quat::from_rotation_z(angle)),
+                position,
+            ));
+            match weapon_selection.0 {
+                WeaponChoice::Laser => {
+                    mount.insert(LaserWeapon { cooldown: 0.0 });
+                }
+                WeaponChoice::Missile => {
+                    mount.insert(HomingMissileWeapon { cooldown: 0.0 });
+                }
+            }
+            mount.with_children(|mount| {
+                mount.spawn((
+                    Mesh2d(mount_core_mesh.clone()),
+                    MeshMaterial2d(mount_core_material.clone()),
+                    Transform::from_xyz(0.0, 0.0, 0.1),
+                ));
+                mount.spawn((
+                    Mesh2d(mount_barrel_mesh.clone()),
+                    MeshMaterial2d(mount_barrel_material.clone()),
+                    Transform::from_xyz(9.0, 0.0, 0.2),
+                ));
+            });
         }
     });
 }

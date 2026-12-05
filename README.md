@@ -8,7 +8,15 @@ supply crates, points toward the nearest crate, adjusts its range over time, and
 removes enemies that travel beyond twice its current range. Hold position inside
 a crate's green capture circle to open it; enemies arrive while it is being
 captured, and progress slowly decays after leaving the circle. Upgrade rewards
-are reserved for a future implementation.
+grant two stackable bonuses per crate: fire rate, projectile speed, health, or
+acceleration. Rarity ranges from Common (60%) through Uncommon (25%), Epic
+(12%), and Legendary (3%). Bonuses range from 5% to 35%, and collected stacks
+are shown on the left side of the HUD.
+
+Choose a laser or homing-missile loadout from the title screen before each run.
+All three player turrets use the selected weapon. Missiles only lock onto an
+enemy within the configured lock range when the cursor is aimed within 100 world
+units of it; an acquired missile continues tracking its specific target.
 ## Run
 
 Install a stable Rust toolchain and the graphics drivers required by Bevy, then
@@ -29,12 +37,14 @@ available command-line options.
 
 ## Controls
 
-- `Enter`: start a run; return to the title screen from game over
+- Click `Laser` or `Missile` (or press `1` / `2`) on the title screen to choose
+  the player weapon; press `Enter` to start
+- `Enter`: return to the title screen from game over
 - `W` / `S`: forward / reverse thrust
 - `A` / `D`: turn
 - `Space`: reduce rotational velocity
 - Mouse: aim the turrets
-- Hold `F`: fire projectiles
+- Hold `F`: fire the selected weapon
 - `R`: restart after game over
 - Stay inside a green crate circle to build its capture percentage and open it
 
@@ -44,11 +54,14 @@ The JSON configuration controls the initial window dimensions, fullscreen
 mode, crate spawn distances, projectile range and combat tuning, and enemy
 difficulty stages. Projectile range is shared by both teams; projectile speed
 and damage are configurable for each team, and the player's firing interval is
-configurable. Crate spawn distances define the annulus around the player where
-new crates can appear; crates are placed at least 3,000 world units apart. Each
-enemy stage specifies the elapsed run time, enemy spawn interval, and maximum
-active enemies. Stages must be ordered and the first stage must start at zero.
-Invalid files are reported before the game window opens.
+configurable. Laser cadence and damage/speed, along with missile cadence,
+damage, speed, and turning rate, can also be tuned. Crate spawn distances
+define the annulus around the player where new crates can appear; crates are
+placed at least 3,000 world units apart. Each enemy stage specifies the elapsed
+run time, enemy spawn interval, and maximum active enemies. Stages must be
+ordered and the first stage must start at zero. Invalid files are reported
+before the game window opens. Homing missile lock range is separately
+configurable.
 
 ## Development
 
@@ -63,7 +76,7 @@ The source is organized by game systems: shared components, configuration,
 enemy AI and combat, setup, player movement, visuals, weapons, and screens.
 The tests cover configuration loading and validation, damage and collision
 handling, health-bar behavior, enemy tactics, crate capture and progress decay,
-camera zoom limits, and turret aiming restrictions.
+camera zoom limits, turret aiming restrictions, and crate upgrade rewards.
 
 ## Screenshot
 

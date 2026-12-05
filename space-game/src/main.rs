@@ -10,6 +10,7 @@ mod enemy;
 mod screens;
 mod setup;
 mod ship;
+mod upgrades;
 mod visuals;
 mod weapons;
 
@@ -48,6 +49,9 @@ fn main() -> Result<(), config::ConfigError> {
                 }),
         )
         .init_state::<screens::GameState>()
+        .init_resource::<components::PlayerWeaponSelection>()
+        .init_resource::<upgrades::UpgradeInventory>()
+        .init_resource::<upgrades::PlayerUpgradeEffects>()
         .add_systems(Startup, setup::setup)
         .add_systems(
             OnEnter(screens::GameState::StartMenu),
@@ -56,12 +60,15 @@ fn main() -> Result<(), config::ConfigError> {
         .add_systems(OnExit(screens::GameState::StartMenu), screens::clear_screen)
         .add_systems(
             Update,
-            screens::start_screen_input.run_if(in_state(screens::GameState::StartMenu)),
+            (screens::weapon_selection_input, screens::start_screen_input)
+                .chain()
+                .run_if(in_state(screens::GameState::StartMenu)),
         )
         .add_systems(
             OnEnter(screens::GameState::Playing),
             (
                 setup::clear_game_world,
+                upgrades::reset_upgrades,
                 setup::spawn_game_world,
                 crates::spawn_initial_crates,
             )
@@ -81,13 +88,24 @@ fn main() -> Result<(), config::ConfigError> {
             (
                 ship::steer_ship,
                 config::update_game_clock,
-                crates::maintain_crates,
-                crates::update_crate_progress,
-                crates::spawn_crate_defenders,
+                (
+                    crates::maintain_crates,
+                    crates::update_crate_progress,
+                    upgrades::award_crate_upgrades,
+                    upgrades::update_upgrade_hud,
+                    crates::spawn_crate_defenders,
+                )
+                    .chain(),
                 enemy::spawn_enemies,
                 enemy::update_enemies,
                 visuals::emit_flames,
-                weapons::aim_and_fire_turrets,
+                (
+                    weapons::aim_and_fire_turrets,
+                    weapons::aim_and_fire_laser_turrets,
+                    weapons::aim_and_fire_homing_missiles,
+                    weapons::guide_homing_missiles,
+                )
+                    .chain(),
                 ship::move_ships,
                 enemy::aim_and_fire_enemy_turrets,
                 visuals::update_flames,
