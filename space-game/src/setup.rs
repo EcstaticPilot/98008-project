@@ -1,0 +1,96 @@
+use bevy::prelude::*;
+
+use crate::components::{
+    FlameAssets, Player, ProjectileAssets, ProjectileWeapon, STAR_COUNT, STAR_FIELD_HALF_SIZE,
+    Ship, Star, Thrust, TurretHardpoint, Velocity,
+};
+
+pub(crate) fn setup(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<ColorMaterial>>,
+    asset_server: Res<AssetServer>,
+) {
+    commands.spawn(Camera2d);
+
+    let star_mesh = meshes.add(Circle::new(1.0));
+    let star_material = materials.add(Color::srgb(0.8, 0.9, 1.0));
+    for index in 0..STAR_COUNT {
+        let mut seed = index + 1;
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let x = (seed % 4001) as f32 - STAR_FIELD_HALF_SIZE;
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let y = (seed % 4001) as f32 - STAR_FIELD_HALF_SIZE;
+        let size = 0.6 + (seed % 140) as f32 / 100.0;
+
+        commands.spawn((
+            Mesh2d(star_mesh.clone()),
+            MeshMaterial2d(star_material.clone()),
+            Transform::from_xyz(x, y, -1.0).with_scale(Vec3::splat(size)),
+            Star,
+        ));
+    }
+
+    commands.insert_resource(FlameAssets {
+        mesh: meshes.add(Rectangle::new(1.0, 1.0)),
+        materials: [
+            materials.add(Color::srgb(1.0, 0.95, 0.65)),
+            materials.add(Color::srgb(1.0, 0.55, 0.08)),
+            materials.add(Color::srgb(1.0, 0.18, 0.04)),
+        ],
+    });
+    commands.insert_resource(ProjectileAssets {
+        mesh: meshes.add(Rectangle::new(6.0, 18.0)),
+        material: materials.add(Color::srgb(0.25, 0.95, 1.0)),
+    });
+
+    let mut ship_sprite = Sprite::from_image(asset_server.load("ship.png"));
+    ship_sprite.custom_size = Some(Vec2::new(64.0, 108.0));
+    let ship_entity = commands
+        .spawn((ship_sprite, Ship, Player, Velocity(Vec3::ZERO), Thrust(0.0)))
+        .id();
+
+    let mount_mesh = meshes.add(Circle::new(7.0));
+    let mount_core_mesh = meshes.add(Circle::new(3.0));
+    let mount_barrel_mesh = meshes.add(Rectangle::new(18.0, 4.0));
+    let mount_material = materials.add(Color::srgb(0.08, 0.16, 0.24));
+    let mount_core_material = materials.add(Color::srgb(1.0, 0.66, 0.25));
+    let mount_barrel_material = materials.add(Color::srgb(0.36, 0.48, 0.58));
+    commands.entity(ship_entity).with_children(|parent| {
+        for (position, translation, angle) in [
+            (
+                TurretHardpoint::Left,
+                Vec3::new(-22.38, 0.0, 1.0),
+                std::f32::consts::PI,
+            ),
+            (TurretHardpoint::Right, Vec3::new(24.07, 0.0, 1.0), 0.0),
+            (
+                TurretHardpoint::Top,
+                Vec3::new(0.84, 13.0, 1.0),
+                std::f32::consts::FRAC_PI_2,
+            ),
+        ] {
+            parent
+                .spawn((
+                    Mesh2d(mount_mesh.clone()),
+                    MeshMaterial2d(mount_material.clone()),
+                    Transform::from_translation(translation)
+                        .with_rotation(Quat::from_rotation_z(angle)),
+                    position,
+                    ProjectileWeapon { cooldown: 0.0 },
+                ))
+                .with_children(|mount| {
+                    mount.spawn((
+                        Mesh2d(mount_core_mesh.clone()),
+                        MeshMaterial2d(mount_core_material.clone()),
+                        Transform::from_xyz(0.0, 0.0, 0.1),
+                    ));
+                    mount.spawn((
+                        Mesh2d(mount_barrel_mesh.clone()),
+                        MeshMaterial2d(mount_barrel_material.clone()),
+                        Transform::from_xyz(9.0, 0.0, 0.2),
+                    ));
+                });
+        }
+    });
+}
